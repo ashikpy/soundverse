@@ -1,26 +1,333 @@
 @import "tailwindcss";
 
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --background: #101012;
+  --foreground: #f7f4ef;
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --font-sans: var(--font-manrope);
+  --font-display: "Panchang", var(--font-manrope), sans-serif;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+@theme {
+  --color-canvas: #101012;
+  --color-surface: #17171a;
+  --color-cream: #f7f4ef;
+  --color-smoke: #c2c2c1;
+  --color-amber: #fea306;
+  --color-amber-hover: #fd9413;
+
+  --animate-marquee: marquee 40s linear infinite;
+
+  @keyframes bloom {
+    0%,
+    100% {
+      opacity: 0.75;
+      transform: scale(0.97);
+    }
+    50% {
+      opacity: 1;
+      transform: scale(1.03);
+    }
+  }
+
+  @keyframes tag-in {
+    from {
+      opacity: 0;
+      transform: translateY(4px);
+    }
+  }
+
+  @keyframes marquee {
+    to {
+      transform: translateX(-50%);
+    }
   }
 }
 
 body {
   background: var(--background);
   color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  font-family: var(--font-manrope), system-ui, sans-serif;
+}
+
+::selection {
+  background: #fea306;
+  color: #101012;
+}
+
+/* Orbiting amber edge light for the active composer. */
+@property --orbit-angle {
+  syntax: "<angle>";
+  initial-value: 0deg;
+  inherits: false;
+}
+
+.composer-orbit {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1px;
+  background: conic-gradient(
+    from var(--orbit-angle),
+    transparent 0deg,
+    transparent 230deg,
+    rgba(254, 163, 6, 0.35) 290deg,
+    #fea306 330deg,
+    #fff3d6 350deg,
+    transparent 360deg
+  );
+  -webkit-mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  opacity: 0;
+  transition: opacity 400ms ease;
+  animation: orbit 3.2s linear infinite;
+}
+
+.group:focus-within .composer-orbit {
+  opacity: 1;
+}
+
+@keyframes orbit {
+  to {
+    --orbit-angle: 360deg;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .composer-orbit {
+    animation: none;
+  }
+}
+
+/* ---------- Hero entrance ----------
+   One timeline, set by --d on each element:
+   nav 0–.65s · eyebrow .15s · headline words .3s+ · subtitle .85s · composer 1.05s · pills 1.4s+ · marquee 1.8s.
+   Every end state is filter:none / transform:none, so the glass backdrop-filter keeps working after the entrance. */
+
+.enter {
+  animation: enter-rise 1.1s cubic-bezier(0.16, 1, 0.3, 1) var(--d, 0s) both;
+}
+
+.enter-eyebrow {
+  animation: enter-eyebrow 1.4s cubic-bezier(0.16, 1, 0.3, 1) var(--d, 0s) both;
+}
+
+/* Headline: each word rises out of its own mask, then a light glint runs across the line. */
+.hero-word-mask {
+  display: inline-block;
+  overflow: hidden;
+  padding: 0.06em 0.02em 0.1em;
+  margin: -0.06em -0.02em -0.1em;
+  vertical-align: bottom;
+}
+
+.hero-word {
+  display: inline-block;
+  color: transparent;
+  background-image: linear-gradient(
+    100deg,
+    #f7f4ef 0%,
+    #f7f4ef 40%,
+    #fff3d6 46%,
+    #fea306 50%,
+    #fff3d6 54%,
+    #f7f4ef 60%,
+    #f7f4ef 100%
+  );
+  background-size: 320% 100%;
+  background-position: 100% 0;
+  -webkit-background-clip: text;
+  background-clip: text;
+  transform-origin: 50% 100%;
+  animation:
+    word-rise 1.15s cubic-bezier(0.16, 1, 0.3, 1) var(--d, 0s) both,
+    word-glint 1.6s cubic-bezier(0.45, 0, 0.2, 1) calc(var(--d, 0s) + 1.05s) both;
+}
+
+/* Navbar: items drop in left to right, a hairline draws out under them, then a sheen crosses the CTA. */
+.nav-enter {
+  animation: nav-drop 0.9s cubic-bezier(0.16, 1, 0.3, 1) var(--d, 0s) both;
+}
+
+.nav-logo {
+  animation-name: nav-logo;
+  animation-duration: 1.1s;
+}
+
+.nav-line {
+  background: linear-gradient(90deg, transparent, rgba(254, 163, 6, 0.7) 50%, transparent);
+  transform-origin: 50% 50%;
+  animation: nav-line 1.8s cubic-bezier(0.16, 1, 0.3, 1) 0.1s both;
+}
+
+.nav-sheen::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(105deg, transparent 30%, rgba(254, 163, 6, 0.55) 50%, transparent 70%);
+  transform: translateX(-120%);
+  animation: nav-sheen 1.1s cubic-bezier(0.45, 0, 0.2, 1) 1.3s both;
+  pointer-events: none;
+}
+
+@keyframes nav-drop {
+  from {
+    opacity: 0;
+    transform: translateY(-14px);
+    filter: blur(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+    filter: none;
+  }
+}
+
+@keyframes nav-logo {
+  from {
+    opacity: 0;
+    transform: translateX(-12px) scale(0.9);
+    filter: blur(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+    filter: none;
+  }
+}
+
+@keyframes nav-line {
+  0% {
+    opacity: 0;
+    transform: scaleX(0);
+  }
+  35% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: scaleX(1);
+  }
+}
+
+@keyframes nav-sheen {
+  to {
+    transform: translateX(120%);
+  }
+}
+
+/* Composer lands, then one bright lap of edge light runs around the card. */
+.enter-composer {
+  animation: enter-composer 1.3s cubic-bezier(0.16, 1, 0.3, 1) var(--d, 0s) both;
+}
+
+.composer-orbit-intro {
+  animation: orbit-intro 1.5s cubic-bezier(0.5, 0, 0.25, 1) 1.75s both;
+}
+
+@keyframes enter-rise {
+  from {
+    opacity: 0;
+    transform: translateY(18px);
+    filter: blur(10px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+    filter: none;
+  }
+}
+
+@keyframes enter-eyebrow {
+  from {
+    opacity: 0;
+    letter-spacing: 0.7em;
+    filter: blur(6px);
+  }
+  to {
+    opacity: 1;
+    filter: none;
+  }
+}
+
+@keyframes word-rise {
+  from {
+    opacity: 0;
+    transform: translateY(105%) rotate(6deg) scale(0.96);
+    filter: blur(8px);
+  }
+  60% {
+    opacity: 1;
+  }
+  to {
+    opacity: 1;
+    transform: none;
+    filter: none;
+  }
+}
+
+@keyframes word-glint {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: 0% 0;
+  }
+}
+
+@keyframes enter-composer {
+  from {
+    opacity: 0;
+    transform: translateY(40px) scale(0.94);
+    filter: blur(14px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+    filter: none;
+  }
+}
+
+@keyframes orbit-intro {
+  0% {
+    opacity: 0;
+    --orbit-angle: -40deg;
+  }
+  15% {
+    opacity: 1;
+  }
+  80% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    --orbit-angle: 400deg;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .enter,
+  .enter-eyebrow,
+  .enter-composer,
+  .hero-word,
+  .composer-orbit-intro,
+  .nav-enter,
+  .nav-line,
+  .nav-sheen::after {
+    animation: none;
+  }
+  .nav-line,
+  .nav-sheen::after {
+    opacity: 0;
+  }
+  .composer-orbit-intro {
+    opacity: 0;
+  }
 }
