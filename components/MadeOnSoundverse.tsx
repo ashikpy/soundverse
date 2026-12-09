@@ -2,6 +2,7 @@
 
 import { type CSSProperties, useEffect, useRef, useState } from "react";
 import { TRACKS, VIDEOS, type ShowcaseTrack } from "@/lib/showcase";
+import { TitleHeat } from "./TitleHeat";
 
 // "Made on Soundverse": the launch film framed in the middle of a collage of real community songs,
 // laid out exactly as the Figma frame "MacBook Air - 3" (1280 x 2169). Tiles bleed off both edges
@@ -13,6 +14,9 @@ type Box = { x: number; y: number; w: number; h: number };
 type Crop = { w: number; h: number; left: number; top: number };
 
 const STAGE = { w: 1280, h: 2169 };
+/** The collage is drawn LIFT px higher than the frame, so the title sits closer to the film.
+ *  The title keeps its place; only the gap under it shrinks. */
+const LIFT = 110;
 const FILM: Box = { x: 217, y: 475, w: 845, h: 475 };
 
 const byTitle = (title: string) => {
@@ -94,6 +98,7 @@ const CELL_FILL: Record<number, string> = {
   14: "cell-hatch",
   18: "cell-hatch",
   21: "cell-hatch",
+  11: "cell-dots",
   8: "bg-[#111]",
   16: "bg-[#1a1a1a]",
 };
@@ -102,8 +107,7 @@ const CELL_FILL: Record<number, string> = {
 // fade): creator avatars, app-style icon tiles and a voice-clone card.
 type Decor =
   | { kind: "avatar"; size: number; src?: string }
-  | { kind: "icon"; glyph: Glyph; tone: Tone }
-  | { kind: "voice" };
+  | { kind: "icon"; glyph: Glyph; tone: Tone };
 
 // Creator faces from the Figma file (public/faces, 192px webp).
 const DECOR: Record<number, Decor> = {
@@ -115,7 +119,6 @@ const DECOR: Record<number, Decor> = {
   15: { kind: "icon", glyph: "mic", tone: "amber" },
   6: { kind: "icon", glyph: "wave", tone: "violet" },
   20: { kind: "icon", glyph: "globe", tone: "blue" },
-  11: { kind: "voice" },
 };
 
 const at = (b: Box, i = 0) =>
@@ -147,19 +150,33 @@ export default function MadeOnSoundverse() {
     <section
       ref={sectionRef}
       aria-labelledby="made-title"
-      className="relative overflow-hidden bg-[linear-gradient(to_bottom,var(--background)_0,#000_280px)]"
+      className="relative overflow-clip bg-[linear-gradient(to_bottom,var(--background)_0,#000_280px)]"
     >
       {/* 1280px and up: the collage, positioned exactly as in the frame */}
       <div
-        className="relative hidden min-[80rem]:block"
-        style={{ height: STAGE.h }}
+        className="relative hidden [content-visibility:auto] min-[80rem]:block"
+        style={{ height: STAGE.h - LIFT }}
       >
         <div
           ref={stageRef}
           className={`made-stage absolute top-0 left-1/2 -translate-x-1/2 ${inView ? "in" : ""}`}
-          style={{ width: STAGE.w, height: STAGE.h }}
+          style={{ width: STAGE.w, height: STAGE.h, top: -LIFT }}
         >
-          <Heading className="absolute top-[147px] left-1/2 w-[1161px] -translate-x-1/2" />
+          <Heading
+            className="absolute left-1/2 w-[1161px] -translate-x-1/2"
+            style={{ top: 147 + LIFT }}
+          />
+
+          {/* Film shadow in the hero shader's language: an ember-to-amber heat glow under the film,
+              dithered with grain. It sits above the top edge fade (z-5) so it wraps the whole film,
+              and below the film itself (z-10). */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute z-[6]"
+            style={at(FILM)}
+          >
+            <span className="film-heat absolute" />
+          </div>
 
           {CELLS.map((b, i) => (
             <div
@@ -187,6 +204,10 @@ export default function MadeOnSoundverse() {
                 crop={s.crop}
                 player={player}
                 compact={s.box.w < 200}
+                bleed={{
+                  left: Math.max(0, -s.box.x),
+                  right: Math.max(0, s.box.x + s.box.w - STAGE.w),
+                }}
               />
             </div>
           ))}
@@ -213,7 +234,7 @@ export default function MadeOnSoundverse() {
         </div>
         <div className="-mx-5 mt-8 flex snap-x snap-mandatory scroll-px-5 gap-3 overflow-x-auto px-5 pb-2 md:-mx-6 md:scroll-px-6 md:px-6">
           {TRACKS.map((t) => (
-            <div key={t.id} className="size-60 shrink-0 snap-start">
+            <div key={t.id} className="relative size-60 shrink-0 snap-start">
               <SongTile track={t} player={player} alwaysShowInfo />
             </div>
           ))}
@@ -227,14 +248,87 @@ const TITLE = "Hear what one prompt makes";
 
 // The title doubles as the equaliser: while a song plays, each letter stretches from its baseline
 // with its own slice of the spectrum (--eq, set by usePlayer); at rest it is the plain Figma title.
-function Heading({ className = "" }: { className?: string }) {
+function Heading({
+  className = "",
+  style,
+}: {
+  className?: string;
+  style?: CSSProperties;
+}) {
+  const ref = useRef<HTMLHeadingElement>(null);
+  const textRef = useRef<HTMLSpanElement>(null);
+
+  // Pin the edge blurs to where the letters end: the lines are narrower than the title box.
+  useEffect(() => {
+    const box = textRef.current;
+    if (!box) return;
+    const fit = () => {
+      const b = box.getBoundingClientRect();
+      const rects = [...box.querySelectorAll("[data-eq]")].map((el) =>
+        el.getBoundingClientRect(),
+      );
+      if (!rects.length) return;
+      const l = Math.min(...rects.map((c) => c.left));
+      const r = Math.max(...rects.map((c) => c.right));
+      box.style.setProperty("--text-l", `${l - b.left}px`);
+      box.style.setProperty("--text-r", `${b.right - r}px`);
+    };
+    document.fonts.ready.then(fit);
+    const ro = new ResizeObserver(fit);
+    ro.observe(box);
+    return () => ro.disconnect();
+  }, []);
   return (
     <h2
+      ref={ref}
       id="made-title"
       aria-label={TITLE}
-      className={`text-center font-display text-[clamp(2rem,6.25vw,5rem)] leading-[1.32] font-semibold tracking-[-0.05em] text-white uppercase ${className}`}
+      style={style}
+      className={`text-center font-display text-[clamp(1.5rem,4.6vw,3.75rem)] leading-[1.05] font-bold tracking-normal text-balance text-cream uppercase ${className.includes("absolute") ? "" : "relative"} ${className}`}
     >
-      <span aria-hidden="true">
+      <span ref={textRef} aria-hidden="true" className="relative inline-block">
+        {/* Progressive blur at both ends: five stacked bands, each blurring more and reaching
+            less far in, so the blur ramps up smoothly toward the outer edge. */}
+        <span
+          className="edge-blur edge-blur--l"
+          style={{ "--i": 0, "--b": "1px" } as CSSProperties}
+        />
+        <span
+          className="edge-blur edge-blur--r"
+          style={{ "--i": 0, "--b": "1px" } as CSSProperties}
+        />
+        <span
+          className="edge-blur edge-blur--l"
+          style={{ "--i": 1, "--b": "2px" } as CSSProperties}
+        />
+        <span
+          className="edge-blur edge-blur--r"
+          style={{ "--i": 1, "--b": "2px" } as CSSProperties}
+        />
+        <span
+          className="edge-blur edge-blur--l"
+          style={{ "--i": 2, "--b": "4px" } as CSSProperties}
+        />
+        <span
+          className="edge-blur edge-blur--r"
+          style={{ "--i": 2, "--b": "4px" } as CSSProperties}
+        />
+        <span
+          className="edge-blur edge-blur--l"
+          style={{ "--i": 3, "--b": "8px" } as CSSProperties}
+        />
+        <span
+          className="edge-blur edge-blur--r"
+          style={{ "--i": 3, "--b": "8px" } as CSSProperties}
+        />
+        <span
+          className="edge-blur edge-blur--l"
+          style={{ "--i": 4, "--b": "16px" } as CSSProperties}
+        />
+        <span
+          className="edge-blur edge-blur--r"
+          style={{ "--i": 4, "--b": "16px" } as CSSProperties}
+        />
         {TITLE.split(" ").map((word, w) => (
           <span key={w}>
             {w > 0 && " "}
@@ -248,6 +342,7 @@ function Heading({ className = "" }: { className?: string }) {
           </span>
         ))}
       </span>
+      <TitleHeat target={ref} />
     </h2>
   );
 }
@@ -260,10 +355,25 @@ type Tone = "amber" | "violet" | "blue";
 // Glossy capsule icons: muted body with a soft sheen, dark rim, inner bevel, no outer glow.
 // --hi/--mid/--lo build the body (lit from the top left), --glyph tints the symbol.
 const TONES: Record<Tone, Record<string, string>> = {
-  amber: { "--hi": "#e9b366", "--mid": "#b9761c", "--lo": "#5c3609", "--glyph": "#ffe7b8" },
-  violet: { "--hi": "#9a76c9", "--mid": "#5f3a91", "--lo": "#2b1747", "--glyph": "#e9c8ff" },
-  blue: { "--hi": "#7fb9e3", "--mid": "#3d7fb4", "--lo": "#183d5e", "--glyph": "#d8f0ff" },
-}
+  amber: {
+    "--hi": "#e9b366",
+    "--mid": "#b9761c",
+    "--lo": "#5c3609",
+    "--glyph": "#ffe7b8",
+  },
+  violet: {
+    "--hi": "#9a76c9",
+    "--mid": "#5f3a91",
+    "--lo": "#2b1747",
+    "--glyph": "#e9c8ff",
+  },
+  blue: {
+    "--hi": "#7fb9e3",
+    "--mid": "#3d7fb4",
+    "--lo": "#183d5e",
+    "--glyph": "#d8f0ff",
+  },
+};
 
 function CellDecor({ decor }: { decor: Decor }) {
   if (decor.kind === "avatar") {
@@ -287,7 +397,7 @@ function CellDecor({ decor }: { decor: Decor }) {
     );
   }
 
-  return <VoiceCard />;
+  return null;
 }
 
 function GlyphSvg({ name }: { name: Glyph }) {
@@ -360,46 +470,6 @@ function GlyphSvg({ name }: { name: Glyph }) {
   );
 }
 
-// Voice-clone card for the wide cell: avatar, voice name, and a waveform that idles gently.
-const VOICE_BARS = [
-  0.35, 0.6, 0.9, 0.55, 0.75, 1, 0.5, 0.8, 0.4, 0.65, 0.95, 0.45, 0.7, 0.3,
-];
-
-function VoiceCard() {
-  return (
-    <span className="flex w-full items-center gap-4 px-6">
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img
-        src="/faces/face-3.webp"
-        alt=""
-        className="size-14 shrink-0 rounded-full object-cover ring-1 ring-white/12"
-      />
-      <span className="flex min-w-0 flex-col">
-        <span className="text-[11px] font-medium tracking-[0.14em] text-white/45 uppercase">
-          Voice
-        </span>
-        <span className="truncate text-[15px] font-medium text-cream">
-          Warm alto
-        </span>
-      </span>
-      <span className="ml-auto flex h-8 items-center gap-[3px]">
-        {VOICE_BARS.map((h, k) => (
-          <span
-            key={k}
-            className="voice-bar w-[3px] rounded-full bg-amber"
-            style={
-              {
-                height: `${h * 100}%`,
-                animationDelay: `${-k * 0.13}s`,
-              } as CSSProperties
-            }
-          />
-        ))}
-      </span>
-    </span>
-  );
-}
-
 /* ---------- Film ---------- */
 
 function FilmFrame({ onPlay }: { onPlay: () => void }) {
@@ -407,46 +477,48 @@ function FilmFrame({ onPlay }: { onPlay: () => void }) {
   const [playing, setPlaying] = useState(false);
 
   return (
-    <div className="relative size-full overflow-hidden border border-[#ffdd8f] bg-black">
-      {playing ? (
-        <iframe
-          className="size-full"
-          src={`https://www.youtube-nocookie.com/embed/${film.youtubeId}?autoplay=1&rel=0&modestbranding=1`}
-          title={film.title}
-          allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
-          allowFullScreen
-        />
-      ) : (
-        <button
-          type="button"
-          onClick={() => {
-            onPlay();
-            setPlaying(true);
-          }}
-          aria-label={`Play video: ${film.title}`}
-          className="group/film absolute inset-0 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-amber"
-        >
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src={film.poster}
-            alt=""
-            className="absolute inset-0 size-full object-cover"
+    <div className="relative isolate size-full">
+      <div className="relative size-full overflow-hidden border border-[#ffdd8f] bg-black shadow-[0_30px_80px_-20px_rgba(0,0,0,0.85)]">
+        {playing ? (
+          <iframe
+            className="size-full"
+            src={`https://www.youtube-nocookie.com/embed/${film.youtubeId}?autoplay=1&rel=0&modestbranding=1`}
+            title={film.title}
+            allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
+            allowFullScreen
           />
-          {/* Play affordance: hidden until hover/focus, so the frame reads like the design at rest. */}
-          <span className="absolute top-1/2 left-1/2 flex size-16 -translate-x-1/2 -translate-y-1/2 scale-90 items-center justify-center rounded-full bg-white opacity-0 shadow-[0_16px_48px_rgba(0,0,0,0.35)] transition duration-300 ease-out group-hover/film:scale-100 group-hover/film:opacity-100 group-focus-visible/film:scale-100 group-focus-visible/film:opacity-100">
-            <svg
-              viewBox="0 0 12 14"
-              aria-hidden="true"
-              className="h-auto w-[20px] pl-[3px]"
-            >
-              <path
-                d="M1.5 1.2v11.6a.6.6 0 0 0 .92.5l9-5.8a.6.6 0 0 0 0-1L2.42.7a.6.6 0 0 0-.92.5Z"
-                fill="#101012"
-              />
-            </svg>
-          </span>
-        </button>
-      )}
+        ) : (
+          <button
+            type="button"
+            onClick={() => {
+              onPlay();
+              setPlaying(true);
+            }}
+            aria-label={`Play video: ${film.title}`}
+            className="group/film absolute inset-0 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-amber"
+          >
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={film.poster}
+              alt=""
+              className="absolute inset-0 size-full object-cover"
+            />
+            {/* Play affordance: hidden until hover/focus, so the frame reads like the design at rest. */}
+            <span className="absolute top-1/2 left-1/2 flex size-16 -translate-x-1/2 -translate-y-1/2 scale-90 items-center justify-center rounded-full bg-white opacity-0 shadow-[0_16px_48px_rgba(0,0,0,0.35)] transition duration-300 ease-out group-hover/film:scale-100 group-hover/film:opacity-100 group-focus-visible/film:scale-100 group-focus-visible/film:opacity-100">
+              <svg
+                viewBox="0 0 12 14"
+                aria-hidden="true"
+                className="h-auto w-[20px] pl-[3px]"
+              >
+                <path
+                  d="M1.5 1.2v11.6a.6.6 0 0 0 .92.5l9-5.8a.6.6 0 0 0 0-1L2.42.7a.6.6 0 0 0-.92.5Z"
+                  fill="#101012"
+                />
+              </svg>
+            </span>
+          </button>
+        )}
+      </div>
     </div>
   );
 }
@@ -461,111 +533,179 @@ function SongTile({
   crop,
   compact = false,
   alwaysShowInfo = false,
+  bleed = { left: 0, right: 0 },
 }: {
   track: ShowcaseTrack;
   player: Player;
   crop?: Crop;
   compact?: boolean;
   alwaysShowInfo?: boolean;
+  /** How far the tile runs past the stage edges, so its text stays on screen. */
+  bleed?: { left: number; right: number };
 }) {
   const on = player.current === track.id;
   const show = on || alwaysShowInfo;
+  const tileRef = useRef<HTMLDivElement>(null);
+  const [born, setBorn] = useState(false);
+
+  // The entrance runs once, the first time the tile scrolls well into view.
+  useEffect(() => {
+    const el = tileRef.current;
+    if (!el || born) return;
+    const io = new IntersectionObserver(
+      ([e]) => {
+        if (e.isIntersecting) {
+          setBorn(true);
+          io.disconnect();
+        }
+      },
+      // Fires once the tile's top passes 85% down the viewport (a deeper line left the last tile,
+      // near the page end, unable to reach it). The root reaches far above the viewport so a tile
+      // already scrolled past (a jump or a reload partway down) counts too. A ratio threshold
+      // would miss tiles that run off the sides of the screen.
+      { rootMargin: "100000px 0px -15% 0px" },
+    );
+    io.observe(el);
+    return () => io.disconnect();
+  }, [born]);
+  const imgStyle: CSSProperties | undefined = crop
+    ? {
+        width: `${crop.w}%`,
+        height: `${crop.h}%`,
+        left: `${crop.left}%`,
+        top: `${crop.top}%`,
+      }
+    : undefined;
   return (
-    <div
-      className={`song-tile group/song relative size-full overflow-hidden bg-[#6c6c6c] ${on ? "is-playing" : ""}`}
-    >
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img
-        src={track.art}
-        alt=""
-        loading="lazy"
-        className={crop ? "absolute max-w-none" : "size-full object-cover"}
-        style={
-          crop
-            ? {
-                width: `${crop.w}%`,
-                height: `${crop.h}%`,
-                left: `${crop.left}%`,
-                top: `${crop.top}%`,
-              }
-            : undefined
-        }
-      />
-
-      <button
-        type="button"
-        onClick={() => player.toggle(track)}
-        aria-label={
-          on ? `Pause ${track.title}` : `Play ${track.title} by ${track.user}`
-        }
-        className="absolute inset-0 z-10 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-amber"
-      />
-
-      {/* Info bar: slides up on hover; stays while playing. Tiny tiles get only the play state. */}
-      {compact ? (
-        <span
-          className={`pointer-events-none absolute inset-0 flex items-center justify-center bg-black/40 transition-opacity ${
-            on ? "opacity-100" : "opacity-0 group-hover/song:opacity-100"
-          }`}
-        >
-          <span className="size-2.5 rounded-full bg-amber" />
+    <>
+      <div
+        ref={tileRef}
+        className={`song-tile group/song relative size-full overflow-hidden bg-[#0b0b0c] ${on ? "is-playing" : ""} ${born ? "is-born" : ""}`}
+      >
+        {/* Entrance: an amber line traces the border, then the cover zooms in. */}
+        <span className="song-media absolute inset-0">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={track.art}
+            alt=""
+            loading="lazy"
+            decoding="async"
+            className={`transition-transform duration-700 ease-out group-hover/song:scale-[1.03] ${crop ? "absolute max-w-none" : "size-full object-cover"}`}
+            style={imgStyle}
+          />
         </span>
-      ) : (
-        <div
-          className={`pointer-events-none absolute inset-x-0 bottom-0 border-t border-white/10 bg-[rgba(10,10,12,0.78)] p-4 backdrop-blur-xl transition-[opacity,transform] duration-300 ease-out ${
-            show
-              ? "translate-y-0 opacity-100"
-              : "translate-y-3 opacity-0 group-hover/song:translate-y-0 group-hover/song:opacity-100"
-          }`}
-        >
-          <div className="flex items-center gap-3">
+
+        <button
+          type="button"
+          onClick={() => player.toggle(track)}
+          aria-label={
+            on ? `Pause ${track.title}` : `Play ${track.title} by ${track.user}`
+          }
+          className="absolute inset-0 z-10 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-amber"
+        />
+
+        {/* Info: rises on hover, stays while playing. Tiny tiles get only the play state. */}
+        {compact ? (
+          <span
+            className={`pointer-events-none absolute inset-0 flex items-center justify-center bg-black/40 transition-opacity ${
+              on ? "opacity-100" : "opacity-0 group-hover/song:opacity-100"
+            }`}
+          >
+            <span className="size-2.5 rounded-full bg-amber" />
+          </span>
+        ) : (
+          <>
+            {/* Hover: no slab. A scrim rises from the bottom of the cover and the prompt (the input
+              that made this song) leads, with the title, creator and play control quietly below. */}
             <span
-              className={`flex size-9 shrink-0 items-center justify-center rounded-full ${on ? "bg-amber text-canvas" : "bg-cream text-canvas"}`}
+              className={`pointer-events-none absolute inset-x-0 bottom-0 h-3/4 bg-[linear-gradient(to_top,rgba(0,0,0,0.92)_0%,rgba(0,0,0,0.6)_45%,transparent_100%)] transition-opacity duration-500 ease-out ${
+                show ? "opacity-100" : "opacity-0 group-hover/song:opacity-100"
+              }`}
+            />
+            <div
+              className={`song-info pointer-events-none absolute inset-x-0 bottom-0 p-5 ${show ? "is-shown" : ""}`}
+              style={{
+                paddingLeft: 20 + bleed.left,
+                paddingRight: 20 + bleed.right,
+              }}
             >
-              {on ? (
-                <svg
-                  viewBox="0 0 24 24"
-                  className="size-3.5"
-                  fill="currentColor"
-                  aria-hidden="true"
+              <p className="song-info-line line-clamp-3 max-w-[34ch] text-[15px] leading-[1.4] font-medium tracking-[-0.01em] text-cream">
+                {track.prompt}
+              </p>
+              <div className="song-info-line mt-4 flex items-center gap-3">
+                <span className="min-w-0 flex-1 truncate text-[13px] text-white/55">
+                  <span className="text-white/85">{track.title}</span>
+                  <span className="mx-1.5 text-white/25">/</span>@{track.user}
+                </span>
+                <span
+                  className={`flex size-9 shrink-0 items-center justify-center rounded-full transition-colors ${on ? "bg-amber text-canvas" : "bg-white/12 text-cream ring-1 ring-white/15 backdrop-blur-md"}`}
                 >
-                  <rect x="6" y="5" width="4" height="14" rx="1" />
-                  <rect x="14" y="5" width="4" height="14" rx="1" />
-                </svg>
-              ) : (
-                <svg
-                  viewBox="0 0 24 24"
-                  className="ml-0.5 size-3.5"
-                  fill="currentColor"
-                  aria-hidden="true"
-                >
-                  <path d="M7 4.5v15l12.5-7.5z" />
-                </svg>
-              )}
-            </span>
-            <span className="min-w-0">
-              <span className="block truncate text-sm font-semibold text-cream">
-                {track.title}
+                  {on ? (
+                    <svg
+                      viewBox="0 0 24 24"
+                      className="size-3.5"
+                      fill="currentColor"
+                      aria-hidden="true"
+                    >
+                      <rect x="6" y="5" width="4" height="14" rx="1" />
+                      <rect x="14" y="5" width="4" height="14" rx="1" />
+                    </svg>
+                  ) : (
+                    <svg
+                      viewBox="0 0 24 24"
+                      className="ml-0.5 size-3.5"
+                      fill="currentColor"
+                      aria-hidden="true"
+                    >
+                      <path d="M7 4.5v15l12.5-7.5z" />
+                    </svg>
+                  )}
+                </span>
+              </div>
+            </div>
+            {on && (
+              <span className="pointer-events-none absolute inset-x-0 bottom-0 h-0.5 bg-white/10">
+                <span
+                  className="block h-full bg-amber"
+                  style={{ width: `${player.progress * 100}%` }}
+                />
               </span>
-              <span className="block truncate text-[12px] text-smoke">
-                @{track.user} · {track.bpm} BPM
-              </span>
-            </span>
-          </div>
-          <p className="mt-3 line-clamp-2 text-[12px] leading-snug text-cream/70">
-            “{track.prompt}”
-          </p>
-          {on && (
-            <span className="absolute inset-x-0 bottom-0 h-0.5 bg-white/10">
-              <span
-                className="block h-full bg-amber"
-                style={{ width: `${player.progress * 100}%` }}
-              />
-            </span>
-          )}
-        </div>
-      )}
-    </div>
+            )}
+          </>
+        )}
+      </div>
+      {/* Border trace: two amber comets leave the top-left corner in opposite directions, drawing
+        the frame behind them, and meet at the bottom-right. Runs once. */}
+      <svg
+        aria-hidden="true"
+        className={`song-trace pointer-events-none absolute inset-0 size-full overflow-visible ${born ? "is-born" : ""}`}
+      >
+        <rect
+          className="trace-glow"
+          width="100%"
+          height="100%"
+          pathLength={1}
+        />
+        <rect
+          className="trace-line"
+          width="100%"
+          height="100%"
+          pathLength={1}
+        />
+        <rect
+          className="trace-head trace-head--cw"
+          width="100%"
+          height="100%"
+          pathLength={1}
+        />
+        <rect
+          className="trace-head trace-head--ccw"
+          width="100%"
+          height="100%"
+          pathLength={1}
+        />
+      </svg>
+    </>
   );
 }
 

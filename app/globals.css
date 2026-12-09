@@ -88,10 +88,14 @@ body {
   opacity: 0;
   transition: opacity 400ms ease;
   animation: orbit 3.2s linear infinite;
+  /* Animating a registered property repaints on the main thread every frame: only spin while the
+     light is actually showing. */
+  animation-play-state: paused;
 }
 
 .group:focus-within .composer-orbit {
   opacity: 1;
+  animation-play-state: running;
 }
 
 @keyframes orbit {
@@ -473,6 +477,42 @@ body {
   }
 }
 
+/* Film shadow: the hero shader's heat ramp as a glow under the video, dithered with grain. The grain
+   tile is white noise at pixel scale (like the shader's speckle), soft-light blended into the ramp, and
+   the whole glow fades out through an elliptical mask. */
+.film-heat {
+  inset: -19% -13%;
+  background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='1' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 1.6 -0.3'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"),
+    radial-gradient(closest-side, #fea306 0%, #e08a06 50%, #b85c06 66%, #4a1f02 84%, transparent 100%);
+  background-size: 160px 160px, 100% 100%;
+  background-blend-mode: soft-light, normal;
+  mask-image: radial-gradient(closest-side, #000 60%, transparent 100%);
+  opacity: 0.6;
+}
+
+/* Song tile hover: the prompt, then the meta row, rise in one after the other. */
+.song-info .song-info-line {
+  opacity: 0;
+  transform: translateY(10px);
+  transition:
+    opacity 0.45s ease-out,
+    transform 0.55s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.song-info .song-info-line + .song-info-line {
+  transition-delay: 0.06s;
+}
+.group\/song:hover .song-info .song-info-line,
+.song-info.is-shown .song-info-line {
+  opacity: 1;
+  transform: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .song-info .song-info-line {
+    transform: none;
+  }
+}
+
 .gloss-icon {
   display: flex;
   width: 80px;
@@ -492,22 +532,46 @@ body {
   filter: drop-shadow(0 1.5px 1.5px rgb(0 0 0 / 0.35));
 }
 
-.voice-bar {
-  transform-origin: center;
-  animation: voice-bar 1.3s ease-in-out infinite alternate;
+/* The title's heat trail steps aside while a song plays: the letters are moving then. */
+.title-heat {
+  transition: opacity 0.3s ease-out;
 }
-@keyframes voice-bar {
-  from {
-    transform: scaleY(0.35);
-  }
-  to {
-    transform: scaleY(1);
-  }
+[data-playing] .title-heat {
+  opacity: 0;
 }
-@media (prefers-reduced-motion: reduce) {
-  .voice-bar {
-    animation: none;
-  }
+
+/* Title edge blur. Band --i (0..4) blurs --b (1, 2, 4, 8, 16px) and covers the outer
+   (5 - i) / 5 of a 3.2em strip, fading out at its inner end. */
+.edge-blur {
+  --w: 3.2em;
+  position: absolute;
+  top: -0.7em;
+  bottom: -0.7em;
+  z-index: 2;
+  width: var(--w);
+  pointer-events: none;
+  backdrop-filter: blur(var(--b));
+  --reach: calc((5 - var(--i)) * 20%);
+  mask-image: linear-gradient(
+    var(--dir),
+    #000 0%,
+    #000 calc(var(--reach) - 20%),
+    transparent var(--reach)
+  );
+}
+.edge-blur--l {
+  --dir: to right;
+  left: calc(var(--text-l, 0px) - 0.8em);
+}
+.edge-blur--r {
+  --dir: to left;
+  right: calc(var(--text-r, 0px) - 0.8em);
+}
+
+.cell-dots {
+  background-image: radial-gradient(circle, #333 1px, transparent 1.5px);
+  background-size: 10px 10px;
+  background-position: center;
 }
 
 .cell-hatch {
@@ -522,6 +586,136 @@ body {
   opacity: 1;
   transition: opacity 0.7s ease-out;
   transition-delay: calc(var(--i, 0) * 40ms);
+}
+
+/* Song tile entrance (once, when the tile scrolls into view):
+   0 - 0.9s   two amber comets trace the frame from the top-left, drawing the line behind them
+   0.9s       they meet at the bottom-right
+   0.8 - 1.8s the cover zooms in from 1.15 and fades up
+   1.3 - 2.1s the frame fades away */
+.song-trace {
+  z-index: 2;
+}
+/* Once the trace has faded, take its blurred strokes out of rendering altogether. */
+.song-trace.is-born {
+  animation: trace-done 0s linear 2.2s forwards;
+}
+@keyframes trace-done {
+  to {
+    visibility: hidden;
+  }
+}
+.song-trace rect {
+  fill: none;
+  opacity: 0;
+}
+/* Kept quiet: a thin amber line, a faint deep-amber haze, small amber heads. No brightening,
+   which pushes amber toward yellow-green. */
+.trace-line {
+  stroke: var(--color-amber);
+  stroke-width: 1.5px;
+  --peak: 0.85;
+}
+.trace-glow {
+  stroke: #b85c06;
+  stroke-width: 4px;
+  filter: blur(5px);
+  --peak: 0.35;
+}
+.trace-head {
+  stroke: #fea306;
+  stroke-width: 2px;
+  stroke-linecap: round;
+  stroke-dasharray: 0.03 0.97;
+  filter: drop-shadow(0 0 3px rgb(254 163 6 / 0.5));
+}
+.made-stage .song-media {
+  opacity: 0;
+  transform: scale(1.15);
+}
+
+.song-trace.is-born .trace-line,
+.song-trace.is-born .trace-glow {
+  animation:
+    trace-draw 0.9s cubic-bezier(0.65, 0, 0.35, 1) both,
+    trace-cool 0.8s ease-out 1.3s forwards;
+}
+.song-trace.is-born .trace-head--cw {
+  animation: trace-cw 0.9s cubic-bezier(0.65, 0, 0.35, 1) both;
+}
+.song-trace.is-born .trace-head--ccw {
+  animation: trace-ccw 0.9s cubic-bezier(0.65, 0, 0.35, 1) both;
+}
+.made-stage .song-tile.is-born .song-media {
+  animation: tile-reveal 1s cubic-bezier(0.2, 0.8, 0.2, 1) 0.8s both;
+}
+
+/* The line grows from the start point both ways: dash, gap, dash over a path of length 1. */
+@keyframes trace-draw {
+  from {
+    opacity: var(--peak);
+    stroke-dasharray: 0 1 0 0;
+  }
+  to {
+    opacity: var(--peak);
+    stroke-dasharray: 0.5 0 0.5 0;
+  }
+}
+@keyframes trace-cw {
+  0% {
+    opacity: 1;
+    stroke-dashoffset: 0.03;
+  }
+  90% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    stroke-dashoffset: -0.47;
+  }
+}
+@keyframes trace-ccw {
+  0% {
+    opacity: 1;
+    stroke-dashoffset: 0;
+  }
+  90% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    stroke-dashoffset: 0.5;
+  }
+}
+@keyframes trace-cool {
+  from {
+    opacity: var(--peak);
+    stroke-dasharray: 0.5 0 0.5 0;
+  }
+  to {
+    opacity: 0;
+    stroke-dasharray: 0.5 0 0.5 0;
+  }
+}
+@keyframes tile-reveal {
+  from {
+    opacity: 0;
+    transform: scale(1.15);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .song-trace {
+    display: none;
+  }
+  .made-stage .song-media {
+    opacity: 1;
+    transform: none;
+    animation: none !important;
+  }
 }
 
 .song-tile.is-playing {
