@@ -124,13 +124,13 @@ export default function Composer() {
       <form
         ref={formRef}
         onSubmit={(e) => e.preventDefault()}
-        style={{ "--d": "2s" } as CSSProperties}
+        style={{ "--d": "0.5s" } as CSSProperties}
         className="composer-unfold group relative w-full overflow-hidden rounded-2xl border border-white/12 bg-[rgba(10,10,12,0.82)] bg-[linear-gradient(180deg,rgba(255,255,255,0.06)_0%,rgba(255,255,255,0.015)_100%)] text-left shadow-[inset_0_1px_0_rgba(255,255,255,0.1),0_25px_50px_-12px_rgba(0,0,0,0.6)] backdrop-blur-2xl backdrop-saturate-150 transition-[border-color,box-shadow] duration-300 focus-within:border-amber/40 focus-within:shadow-[inset_0_1px_0_rgba(255,255,255,0.1),0_0_0_4px_rgba(254,163,6,0.08),0_25px_50px_-12px_rgba(0,0,0,0.6)]"
       >
         {/* Amber light that orbits the card edge while the composer is active. */}
         <span aria-hidden="true" className="composer-orbit pointer-events-none" />
         {/* Entrance: a scan line leads the card open, then one lap of edge light runs round it. */}
-        <span aria-hidden="true" className="composer-scan" style={{ "--d": "2s" } as CSSProperties} />
+        <span aria-hidden="true" className="composer-scan" style={{ "--d": "0.5s" } as CSSProperties} />
         <span aria-hidden="true" className="composer-orbit composer-orbit-intro pointer-events-none" />
         {/* Amber hairline that lights up across the top edge on focus. */}
         <span
@@ -262,7 +262,7 @@ export default function Composer() {
           <button
             key={s.label}
             type="button"
-            style={{ "--d": `${2.7 + Math.abs(i - (STARTERS.length - 1) / 2) * 0.09}s` } as CSSProperties}
+            style={{ "--d": `${0.85 + Math.abs(i - (STARTERS.length - 1) / 2) * 0.06}s` } as CSSProperties}
             onClick={() => applyStarter(s.prompt)}
             className="enter-pop rounded-full border border-white/12 bg-[rgba(12,12,14,0.68)] px-3.5 py-1.5 text-[13px] text-cream shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] backdrop-blur-xl backdrop-saturate-150 transition-colors hover:border-amber/40 hover:text-white focus-visible:outline-2 focus-visible:outline-amber"
           >

@@ -107,64 +107,46 @@ body {
 }
 
 /* ---------- Hero entrance ----------
-   One bar of music at 120 bpm. HeroWaves pours a ripple through the shader on each beat
-   (0.5s, 1s, 1.5s, 2s) and the hero lands on those beats, top to bottom:
-   nav: quick crisp drop                        .05s
-   eyebrow: ignites amber, cools                .1s
-   headline line 1 slams on beat 1              impact .5s
-   headline line 2 slams on beat 2              impact 1s   (then light runs down the letters)
-   subtitle: soft wash downward                 lands on beat 3, 1.5s
-   composer: unrolls behind a scan line         beat 4, 2s  (then one lap of edge light)
-   pills: spring in, centre out                 2.7s
-   marquee: slow quiet fade                     3s
-   The stage settles from a slight push-in and jolts on each beat.
+   About 1.2s, top to bottom, steps overlapping rather than queueing:
+   nav: quick crisp drop                        0s
+   eyebrow: ignites amber, cools                .05s
+   headline line 1 slams                        lands .2s
+   headline line 2 slams                        lands .35s  (light runs down the letters at ~1s)
+   subtitle: soft wash downward                 .35s
+   shader: mounts and pours in (HeroWaves)      .5s
+   composer: unrolls behind a scan line         .5s, done 1.1s (then one lap of edge light)
+   pills: spring in, centre out                 .85s
+   marquee (below the fold): quiet fade         .9s
+   The stage settles from a slight push-in and jolts as each headline line lands.
    End states are filter:none / transform:none / clip-path:none so the glass backdrop-filter and
    shadows keep working after the entrance. */
 
-/* Stage: camera pull-back plus a jolt on each beat. 2.6s, so beats sit at 19.2%, 38.5%, 57.7%, 76.9%. */
+/* Stage: camera pull-back plus a jolt as each headline line lands (1s, so .2s = 20%, .35s = 35%). */
 .hero-stage {
-  animation: stage 2.6s linear both;
+  animation: stage 1s cubic-bezier(0.2, 0.7, 0.3, 1) both;
 }
 
 @keyframes stage {
   0% {
-    transform: scale(1.07);
+    transform: scale(1.04);
   }
-  19.2% {
-    transform: scale(1.045);
+  20% {
+    transform: scale(1.03);
   }
-  20.5% {
-    transform: translateY(6px) scale(1.04);
+  23% {
+    transform: translateY(5px) scale(1.028);
   }
-  26% {
-    transform: scale(1.035);
+  30% {
+    transform: scale(1.024);
   }
-  38.5% {
+  35% {
     transform: scale(1.02);
   }
-  39.8% {
-    transform: translateY(6px) scale(1.018);
+  38% {
+    transform: translateY(4px) scale(1.018);
   }
-  45% {
-    transform: scale(1.014);
-  }
-  57.7% {
-    transform: scale(1.008);
-  }
-  58.6% {
-    transform: translateY(2px) scale(1.007);
-  }
-  62% {
-    transform: scale(1.005);
-  }
-  76.9% {
-    transform: scale(1.002);
-  }
-  78% {
-    transform: translateY(3px) scale(1.002);
-  }
-  84% {
-    transform: none;
+  46% {
+    transform: scale(1.012);
   }
   100% {
     transform: none;
@@ -173,7 +155,7 @@ body {
 
 /* Headline line: an amber flash bursts behind the words on impact. */
 .hero-line {
-  animation: line-flash 0.9s ease-out calc(var(--d, 0s) + 0.25s) both;
+  animation: line-flash 0.7s ease-out calc(var(--d, 0s) + 0.2s) both;
 }
 
 @keyframes line-flash {
@@ -190,12 +172,12 @@ body {
 
 /* Navbar */
 .nav-enter {
-  animation: nav-drop 0.6s cubic-bezier(0.2, 0.9, 0.25, 1) var(--d, 0.05s) both;
+  animation: nav-drop 0.5s cubic-bezier(0.2, 0.9, 0.25, 1) var(--d, 0s) both;
 }
 
 .nav-line {
   background: linear-gradient(90deg, transparent, rgba(254, 163, 6, 0.7) 50%, transparent);
-  animation: nav-line 1.8s ease-out 0.2s both;
+  animation: nav-line 1.2s ease-out 0.1s both;
 }
 
 .nav-sheen::after {
@@ -204,13 +186,13 @@ body {
   inset: 0;
   background: linear-gradient(180deg, transparent 25%, rgba(254, 163, 6, 0.55) 50%, transparent 75%);
   transform: translateY(-120%);
-  animation: nav-sheen 0.9s cubic-bezier(0.45, 0, 0.2, 1) 3.2s both;
+  animation: nav-sheen 0.8s cubic-bezier(0.45, 0, 0.2, 1) 1.3s both;
   pointer-events: none;
 }
 
 /* Eyebrow */
 .enter-eyebrow {
-  animation: eyebrow-ignite 1.6s ease-out var(--d, 0s) both;
+  animation: eyebrow-ignite 1.1s ease-out var(--d, 0s) both;
 }
 
 /* Headline: each line drops with weight out of its mask, then a band of light runs down the letters. */
@@ -241,8 +223,8 @@ body {
   background-clip: text;
   transform-origin: 50% 0%;
   animation:
-    word-drop 0.75s var(--d, 0s) both,
-    word-glint 1.4s cubic-bezier(0.45, 0, 0.2, 1) calc(var(--d, 0s) + 1.6s) both;
+    word-drop 0.6s var(--d, 0s) both,
+    word-glint 1.1s cubic-bezier(0.45, 0, 0.2, 1) calc(var(--d, 0s) + 0.85s) both;
 }
 
 /* Subtitle: a soft-edged wash uncovers it from the top down. */
@@ -253,12 +235,12 @@ body {
   mask-size: 100% 300%;
   -webkit-mask-repeat: no-repeat;
   mask-repeat: no-repeat;
-  animation: wash 1.5s cubic-bezier(0.55, 0.1, 0.3, 1) var(--d, 0s) both;
+  animation: wash 0.8s cubic-bezier(0.55, 0.1, 0.3, 1) var(--d, 0s) both;
 }
 
 /* Composer: the card unrolls downward behind an amber scan line. */
 .composer-unfold {
-  animation: unfold 0.95s cubic-bezier(0.65, 0, 0.25, 1) var(--d, 0s) both;
+  animation: unfold 0.6s cubic-bezier(0.65, 0, 0.25, 1) var(--d, 0s) both;
 }
 
 .composer-scan {
@@ -269,21 +251,21 @@ body {
   background: linear-gradient(90deg, transparent, #fea306 20%, #fff3d6 50%, #fea306 80%, transparent);
   box-shadow: 0 0 18px 2px rgba(254, 163, 6, 0.6);
   pointer-events: none;
-  animation: scan 0.95s cubic-bezier(0.65, 0, 0.25, 1) var(--d, 0s) both;
+  animation: scan 0.6s cubic-bezier(0.65, 0, 0.25, 1) var(--d, 0s) both;
 }
 
 .composer-orbit-intro {
-  animation: orbit-intro 1.4s cubic-bezier(0.5, 0, 0.25, 1) 2.9s both;
+  animation: orbit-intro 1.1s cubic-bezier(0.5, 0, 0.25, 1) 1.05s both;
 }
 
 /* Pills: spring in. */
 .enter-pop {
-  animation: pop 0.7s cubic-bezier(0.34, 1.56, 0.64, 1) var(--d, 0s) both;
+  animation: pop 0.5s cubic-bezier(0.34, 1.56, 0.64, 1) var(--d, 0s) both;
 }
 
 /* Marquee: slow, quiet. */
 .enter-soft {
-  animation: soft 1.6s ease-out var(--d, 0s) both;
+  animation: soft 0.9s ease-out var(--d, 0s) both;
 }
 
 @keyframes nav-drop {
@@ -468,5 +450,37 @@ body {
   .composer-scan,
   .composer-orbit-intro {
     opacity: 0;
+  }
+}
+
+/* ---------- Made-on-Soundverse canvas ----------
+   Tiles fade in as the stage scrolls into view; the playing song glows with the music
+   (--level, 0-1, set on the section by the audio analyser). */
+.cell-hatch {
+  background-image: repeating-linear-gradient(-45deg, #2a2a2a 0 1px, transparent 1px 8px);
+}
+
+.made-stage .sv-tile {
+  opacity: 0;
+}
+
+.made-stage.in .sv-tile {
+  opacity: 1;
+  transition: opacity 0.7s ease-out;
+  transition-delay: calc(var(--i, 0) * 40ms);
+}
+
+.song-tile.is-playing {
+  box-shadow:
+    0 0 0 1px rgba(254, 163, 6, 0.7),
+    0 0 calc(24px + var(--level, 0) * 70px) calc(var(--level, 0) * 12px)
+      rgba(254, 163, 6, calc(0.15 + var(--level, 0) * 0.45));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .made-stage .sv-tile,
+  .made-stage.in .sv-tile {
+    opacity: 1;
+    transition: none;
   }
 }

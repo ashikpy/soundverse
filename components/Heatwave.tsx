@@ -5,7 +5,7 @@ import { useEffect, useRef, useState, type HTMLAttributes } from 'react';
 const MAX_COLORS = 8;
 const MAX_WAVES = 3;
 const MAX_RENDER_DIM = 2400;
-const INTRO_SECONDS = 3.4;
+const INTRO_SECONDS = 2.2;
 const WAVE_SECONDS = 2.8;
 const DEFAULT_COLORS = ['#4a3a9c', '#8eb2ea', '#6e8c3c', '#d6f2ef', '#f2d48c'];
 
