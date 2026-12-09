@@ -59,7 +59,7 @@ function Row({ hidden = false }: { hidden?: boolean }) {
 // edges fade out; pauses on hover; static under reduced motion.
 export default function RecognitionMarquee() {
   return (
-    <section aria-label="Recognition" style={{ "--d": "1.8s" } as CSSProperties} className="enter mx-auto w-full max-w-[1000px] px-5 pt-2 pb-16 md:px-6">
+    <section aria-label="Recognition" style={{ "--d": "3s" } as CSSProperties} className="enter-soft mx-auto w-full max-w-[1000px] px-5 pt-2 pb-16 md:px-6">
       <p className="mb-8 text-center text-[11px] font-medium tracking-[0.16em] text-smoke uppercase">Recognition</p>
       <div className="group relative overflow-hidden [mask-image:linear-gradient(to_right,transparent,black_12%,black_88%,transparent)]">
         <div className="flex w-max animate-marquee group-hover:[animation-play-state:paused] motion-reduce:animate-none">

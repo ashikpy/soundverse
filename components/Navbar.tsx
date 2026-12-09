@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { type CSSProperties, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 type Item = { label: string; href: string; note?: string };
 type Column = { title: string; items: Item[] };
@@ -151,8 +151,6 @@ function Logo() {
   );
 }
 
-const navDelay = (sec: number) => ({ "--d": `${sec}s` }) as CSSProperties;
-
 export default function Navbar() {
   const [open, setOpen] = useState<string | null>(null);
   const [mobile, setMobile] = useState(false);
@@ -206,15 +204,15 @@ export default function Navbar() {
           aria-label="Main"
           className="relative mx-auto flex h-16 max-w-[1200px] items-center justify-between px-5 md:px-6"
         >
-          {/* Entrance: a hairline draws out from the centre, then the items drop in left to right. */}
+          {/* Entrance: the whole row drops in from above, following the waves; a hairline glows under it. */}
           <span aria-hidden="true" className="nav-line pointer-events-none absolute inset-x-5 bottom-0 h-px md:inset-x-6" />
-          <Link href="/" style={navDelay(0.05)} className="nav-enter nav-logo rounded-md focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-amber">
+          <Link href="/" className="nav-enter shrink-0 rounded-md focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-amber">
             <Logo />
           </Link>
 
           <ul className="hidden items-center gap-1 md:flex">
-            {MENUS.map((m, i) => (
-              <li key={m.id} style={navDelay(0.2 + i * 0.06)} className="nav-enter" onPointerEnter={(e) => e.pointerType === "mouse" && hoverOpen(m.id)}>
+            {MENUS.map((m) => (
+              <li key={m.id} className="nav-enter" onPointerEnter={(e) => e.pointerType === "mouse" && hoverOpen(m.id)}>
                 <button
                   type="button"
                   aria-expanded={open === m.id}
@@ -229,8 +227,8 @@ export default function Navbar() {
                 </button>
               </li>
             ))}
-            {LINKS.map((l, i) => (
-              <li key={l.label} style={navDelay(0.2 + (MENUS.length + i) * 0.06)} className="nav-enter" onPointerEnter={() => setOpen(null)}>
+            {LINKS.map((l) => (
+              <li key={l.label} className="nav-enter" onPointerEnter={() => setOpen(null)}>
                 <a
                   href={l.href}
                   className="rounded-md px-3 py-2 text-sm text-cream/80 transition-colors hover:text-cream focus-visible:outline-2 focus-visible:outline-amber"
@@ -244,15 +242,13 @@ export default function Navbar() {
           <div className="hidden items-center gap-2 md:flex">
             <a
               href="/home"
-              style={navDelay(0.55)}
-              className="nav-enter rounded-md px-3 py-2 text-sm text-cream/80 transition-colors hover:text-cream focus-visible:outline-2 focus-visible:outline-amber"
+              className="nav-enter rounded-md px-3 py-2 text-sm whitespace-nowrap text-cream/80 max-lg:hidden transition-colors hover:text-cream focus-visible:outline-2 focus-visible:outline-amber"
             >
               Sign in
             </a>
             <a
               href="/home"
-              style={navDelay(0.62)}
-              className="nav-enter nav-sheen relative overflow-hidden rounded-md bg-cream px-4 py-2 text-sm font-semibold text-canvas transition-colors hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber"
+              className="nav-enter nav-sheen relative overflow-hidden rounded-md bg-cream px-4 py-2 text-sm whitespace-nowrap font-semibold text-canvas transition-colors hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber"
             >
               Start creating free
             </a>
@@ -260,7 +256,6 @@ export default function Navbar() {
 
           <button
             type="button"
-            style={navDelay(0.2)}
             className="nav-enter flex size-10 items-center justify-center rounded-md text-cream md:hidden focus-visible:outline-2 focus-visible:outline-amber"
             aria-expanded={mobile}
             aria-controls="mobile-menu"

@@ -9,6 +9,9 @@ const AMBER_RAMP = ["#4a1f02", "#b85c06", "#fea306", "#ffdc8f", "#fff8ec"];
 export type ComposerSignal = "focus" | "blur" | "key";
 export const COMPOSER_EVENT = "sv:composer";
 
+// Beats 1-4 of the intro bar, in ms. Keep in step with the delays in app/page.tsx and globals.css.
+const INTRO_BEATS_MS = [500, 1000, 1500, 2000];
+
 const CALM = { heat: 1, speed: 0.6, mouse: 1 };
 const LIVE = { heat: 1.4, speed: 1.3, mouse: 1.8 };
 
@@ -20,10 +23,11 @@ export default function HeroWaves() {
   const [mix, setMix] = useState(0); // 0 = calm, 1 = live
   const mixRef = useRef(0);
 
-  // Entrance: one shockwave through the waves as the composer lands (see .enter-composer).
+  // Entrance: one bar at 120 bpm. A ripple pours through the waves on each beat, in time with the
+  // headline slams and the composer (see INTRO_BEATS_MS and the hero entrance CSS in globals.css).
   useEffect(() => {
-    const t = window.setTimeout(() => setPulse((p) => p + 1), 1750);
-    return () => window.clearTimeout(t);
+    const timers = INTRO_BEATS_MS.map((ms) => window.setTimeout(() => setPulse((p) => p + 1), ms));
+    return () => timers.forEach((t) => window.clearTimeout(t));
   }, []);
 
   useEffect(() => {
