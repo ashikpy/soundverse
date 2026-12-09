@@ -456,6 +456,60 @@ body {
 /* ---------- Made-on-Soundverse canvas ----------
    Tiles fade in as the stage scrolls into view; the playing song glows with the music
    (--level, 0-1, set on the section by the audio analyser). */
+/* Title equaliser: letters stretch up from the baseline with --eq while a song plays, then ease
+   back down when it stops. */
+.eq-char {
+  display: inline-block;
+  transform-origin: 50% 82%;
+  transform: scaleY(calc(1 + var(--eq, 0) * 0.32));
+  transition: transform 0.7s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+[data-playing] .eq-char {
+  transition: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .eq-char {
+    transform: none;
+  }
+}
+
+.gloss-icon {
+  display: flex;
+  width: 80px;
+  height: 60px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  color: var(--glyph);
+  background: radial-gradient(130% 120% at 32% 22%, var(--hi) 0%, var(--mid) 48%, var(--lo) 100%);
+  box-shadow:
+    inset 0 0 0 1.5px rgb(0 0 0 / 0.4),
+    inset 0 2px 3px rgb(255 255 255 / 0.3),
+    inset 0 -4px 8px rgb(0 0 0 / 0.28),
+    0 6px 14px rgb(0 0 0 / 0.55);
+}
+.gloss-glyph {
+  filter: drop-shadow(0 1.5px 1.5px rgb(0 0 0 / 0.35));
+}
+
+.voice-bar {
+  transform-origin: center;
+  animation: voice-bar 1.3s ease-in-out infinite alternate;
+}
+@keyframes voice-bar {
+  from {
+    transform: scaleY(0.35);
+  }
+  to {
+    transform: scaleY(1);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .voice-bar {
+    animation: none;
+  }
+}
+
 .cell-hatch {
   background-image: repeating-linear-gradient(-45deg, #2a2a2a 0 1px, transparent 1px 8px);
 }

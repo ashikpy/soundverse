@@ -98,6 +98,26 @@ const CELL_FILL: Record<number, string> = {
   16: "bg-[#1a1a1a]",
 };
 
+// Small product pieces placed inside some open cells (keyed by index into CELLS, clear of the top
+// fade): creator avatars, app-style icon tiles and a voice-clone card.
+type Decor =
+  | { kind: "avatar"; size: number; src?: string }
+  | { kind: "icon"; glyph: Glyph; tone: Tone }
+  | { kind: "voice" };
+
+// Creator faces from the Figma file (public/faces, 192px webp).
+const DECOR: Record<number, Decor> = {
+  4: { kind: "avatar", size: 72, src: "/faces/face-1.webp" },
+  7: { kind: "avatar", size: 64, src: "/faces/face-2.webp" },
+  9: { kind: "avatar", size: 72, src: "/faces/face-4.webp" },
+  2: { kind: "avatar", size: 40, src: "/faces/face-6.webp" },
+  17: { kind: "avatar", size: 40, src: "/faces/face-5.webp" },
+  15: { kind: "icon", glyph: "mic", tone: "amber" },
+  6: { kind: "icon", glyph: "wave", tone: "violet" },
+  20: { kind: "icon", glyph: "globe", tone: "blue" },
+  11: { kind: "voice" },
+};
+
 const at = (b: Box, i = 0) =>
   ({ left: b.x, top: b.y, width: b.w, height: b.h, "--i": i }) as CSSProperties;
 
@@ -127,7 +147,7 @@ export default function MadeOnSoundverse() {
     <section
       ref={sectionRef}
       aria-labelledby="made-title"
-      className="relative overflow-hidden bg-black"
+      className="relative overflow-hidden bg-[linear-gradient(to_bottom,var(--background)_0,#000_280px)]"
     >
       {/* 1280px and up: the collage, positioned exactly as in the frame */}
       <div
@@ -145,12 +165,14 @@ export default function MadeOnSoundverse() {
             <div
               key={`c${i}`}
               aria-hidden="true"
-              className={`sv-tile absolute border border-[#333] ${CELL_FILL[i] ?? ""}`}
+              className={`sv-tile absolute flex items-center justify-center border border-[#333] ${CELL_FILL[i] ?? ""}`}
               style={at(b, 1)}
-            />
+            >
+              {DECOR[i] && <CellDecor decor={DECOR[i]} />}
+            </div>
           ))}
 
-          <div className="sv-tile absolute" style={at(FILM, 0)}>
+          <div className="sv-tile absolute z-10" style={at(FILM, 0)}>
             <FilmFrame onPlay={player.stop} />
           </div>
 
@@ -168,6 +190,18 @@ export default function MadeOnSoundverse() {
               />
             </div>
           ))}
+
+          {/* Edge fades: the collage melts in beside the film's top edge and out at the bottom.
+              The film sits above the top fade (z-10), so only the cells and tiles around it fade. */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-x-[-400px] z-[5] bg-gradient-to-b from-black from-15% to-transparent"
+            style={{ top: FILM.y - 40, height: 300 }}
+          />
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-x-[-400px] bottom-0 z-20 h-[360px] bg-gradient-to-t from-black from-10% to-transparent"
+          />
         </div>
       </div>
 
@@ -189,14 +223,180 @@ export default function MadeOnSoundverse() {
   );
 }
 
+const TITLE = "Hear what one prompt makes";
+
+// The title doubles as the equaliser: while a song plays, each letter stretches from its baseline
+// with its own slice of the spectrum (--eq, set by usePlayer); at rest it is the plain Figma title.
 function Heading({ className = "" }: { className?: string }) {
   return (
     <h2
       id="made-title"
+      aria-label={TITLE}
       className={`text-center font-display text-[clamp(2rem,6.25vw,5rem)] leading-[1.32] font-semibold tracking-[-0.05em] text-white uppercase ${className}`}
     >
-      Hear what one prompt makes
+      <span aria-hidden="true">
+        {TITLE.split(" ").map((word, w) => (
+          <span key={w}>
+            {w > 0 && " "}
+            <span className="inline-block whitespace-nowrap">
+              {[...word].map((ch, c) => (
+                <span key={c} data-eq className="eq-char">
+                  {ch}
+                </span>
+              ))}
+            </span>
+          </span>
+        ))}
+      </span>
     </h2>
+  );
+}
+
+/* ---------- Cell pieces ---------- */
+
+type Glyph = "mic" | "wave" | "globe";
+type Tone = "amber" | "violet" | "blue";
+
+// Glossy capsule icons: muted body with a soft sheen, dark rim, inner bevel, no outer glow.
+// --hi/--mid/--lo build the body (lit from the top left), --glyph tints the symbol.
+const TONES: Record<Tone, Record<string, string>> = {
+  amber: { "--hi": "#e9b366", "--mid": "#b9761c", "--lo": "#5c3609", "--glyph": "#ffe7b8" },
+  violet: { "--hi": "#9a76c9", "--mid": "#5f3a91", "--lo": "#2b1747", "--glyph": "#e9c8ff" },
+  blue: { "--hi": "#7fb9e3", "--mid": "#3d7fb4", "--lo": "#183d5e", "--glyph": "#d8f0ff" },
+}
+
+function CellDecor({ decor }: { decor: Decor }) {
+  if (decor.kind === "avatar") {
+    return (
+      <span
+        className="block overflow-hidden rounded-full bg-[#1a1a1d] ring-1 ring-white/12"
+        style={{ width: decor.size, height: decor.size }}
+      >
+        {decor.src && (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={decor.src} alt="" className="size-full object-cover" />
+        )}
+      </span>
+    );
+  }
+  if (decor.kind === "icon") {
+    return (
+      <span className="gloss-icon" style={TONES[decor.tone] as CSSProperties}>
+        <GlyphSvg name={decor.glyph} />
+      </span>
+    );
+  }
+
+  return <VoiceCard />;
+}
+
+function GlyphSvg({ name }: { name: Glyph }) {
+  const props = {
+    width: 30,
+    height: 30,
+    viewBox: "0 0 24 24",
+    "aria-hidden": true,
+    className: "gloss-glyph",
+  };
+  if (name === "mic")
+    return (
+      <svg {...props}>
+        <rect
+          x="8"
+          y="2.5"
+          width="8"
+          height="12.5"
+          rx="4"
+          fill="currentColor"
+        />
+        <path
+          d="M5 11.5a7 7 0 0 0 14 0M12 18.5V21.5"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2.2"
+          strokeLinecap="round"
+        />
+      </svg>
+    );
+  if (name === "wave")
+    return (
+      <svg {...props}>
+        {[
+          [3.5, 9.5, 5],
+          [8, 6, 12],
+          [12.5, 3, 18],
+          [17, 7, 10],
+          [21.5, 10, 4],
+        ].map(([x, y, h]) => (
+          <rect
+            key={x}
+            x={x - 1.4}
+            y={y}
+            width="2.8"
+            height={h}
+            rx="1.4"
+            fill="currentColor"
+          />
+        ))}
+      </svg>
+    );
+  return (
+    <svg {...props}>
+      <circle
+        cx="12"
+        cy="12"
+        r="9"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2.2"
+      />
+      <path
+        d="M3.5 12h17M12 3c2.6 2.4 3.9 5.4 3.9 9s-1.3 6.6-3.9 9c-2.6-2.4-3.9-5.4-3.9-9S9.4 5.4 12 3Z"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2"
+      />
+    </svg>
+  );
+}
+
+// Voice-clone card for the wide cell: avatar, voice name, and a waveform that idles gently.
+const VOICE_BARS = [
+  0.35, 0.6, 0.9, 0.55, 0.75, 1, 0.5, 0.8, 0.4, 0.65, 0.95, 0.45, 0.7, 0.3,
+];
+
+function VoiceCard() {
+  return (
+    <span className="flex w-full items-center gap-4 px-6">
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img
+        src="/faces/face-3.webp"
+        alt=""
+        className="size-14 shrink-0 rounded-full object-cover ring-1 ring-white/12"
+      />
+      <span className="flex min-w-0 flex-col">
+        <span className="text-[11px] font-medium tracking-[0.14em] text-white/45 uppercase">
+          Voice
+        </span>
+        <span className="truncate text-[15px] font-medium text-cream">
+          Warm alto
+        </span>
+      </span>
+      <span className="ml-auto flex h-8 items-center gap-[3px]">
+        {VOICE_BARS.map((h, k) => (
+          <span
+            key={k}
+            className="voice-bar w-[3px] rounded-full bg-amber"
+            style={
+              {
+                height: `${h * 100}%`,
+                animationDelay: `${-k * 0.13}s`,
+              } as CSSProperties
+            }
+          />
+        ))}
+      </span>
+    </span>
   );
 }
 
@@ -371,8 +571,9 @@ function SongTile({
 
 /* ---------- Player ---------- */
 
-// One shared <audio> for every tile. While a song plays, a Web Audio analyser reads its low end
-// and writes --level (0-1) onto the section, which drives the playing tile's amber glow.
+// One shared <audio> for every tile. While a song plays, a Web Audio analyser reads it: the low end
+// becomes --level (0-1) on the section, which drives the playing tile's amber glow, and the spectrum
+// is spread across the title's letters as --eq (0-1), low frequencies on the left.
 function usePlayer(rootRef: React.RefObject<HTMLElement | null>) {
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const graphRef = useRef<{
@@ -442,14 +643,38 @@ function usePlayer(rootRef: React.RefObject<HTMLElement | null>) {
     const root = rootRef.current;
     const graph = graphRef.current;
     if (!root) return;
-    if (!current || !graph) {
+    const letters = [...root.querySelectorAll<HTMLElement>("[data-eq]")];
+    const settle = () => {
+      root.removeAttribute("data-playing");
       root.style.setProperty("--level", "0");
+      letters.forEach((el) => el.style.setProperty("--eq", "0"));
+    };
+    if (!current || !graph) {
+      settle();
       return;
     }
+    root.setAttribute("data-playing", "");
+    // Each letter listens to one bin, log-spaced from bass to treble, with its own running peak
+    // (auto-gain) so quiet treble letters move as much as loud bass ones.
+    const count = letters.length / 2; // desktop and mobile titles share the same letters
+    const bins = letters.map((_, k) => {
+      // Bins 1-16 (~170 Hz to ~2.8 kHz, where these mixes carry energy), scrambled so neighbouring
+      // letters react to different parts of the sound rather than a left-to-right ramp.
+      return 1 + (((k % count) * 7) % 16);
+    });
+    const peaks = letters.map(() => 1);
+    const eq = letters.map(() => 0);
     let raf = 0;
     let level = 0;
     const tick = () => {
       graph.analyser.getByteFrequencyData(graph.data);
+      letters.forEach((el, k) => {
+        const v = graph.data[bins[k]];
+        peaks[k] = Math.max(peaks[k] * 0.995, v, 24);
+        const target = Math.max(0, (v / peaks[k] - 0.3) / 0.7);
+        eq[k] += (target - eq[k]) * (target > eq[k] ? 0.6 : 0.18);
+        el.style.setProperty("--eq", eq[k].toFixed(3));
+      });
       let sum = 0;
       for (let i = 0; i < 12; i++) sum += graph.data[i];
       const target = Math.min(1, Math.max(0, (sum / 12 / 255 - 0.35) / 0.55));
@@ -458,7 +683,10 @@ function usePlayer(rootRef: React.RefObject<HTMLElement | null>) {
       raf = requestAnimationFrame(tick);
     };
     raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
+    return () => {
+      cancelAnimationFrame(raf);
+      settle();
+    };
   }, [current, rootRef]);
 
   useEffect(() => () => audioRef.current?.pause(), []);
