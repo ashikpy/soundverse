@@ -1,4 +1,5 @@
 import Composer from "@/components/Composer";
+import Footer from "@/components/Footer";
 import HeroWaves from "@/components/HeroWaves";
 import MadeOnSoundverse from "@/components/MadeOnSoundverse";
 import Navbar from "@/components/Navbar";
@@ -8,7 +9,10 @@ import type { CSSProperties } from "react";
 const delay = (s: number) => ({ "--d": `${s}s` }) as CSSProperties;
 
 // Headline lines, split into words so each one can drop out of its own mask.
-const HEADLINE = [["From", "musical", "idea"], ["to", "audience."]];
+const HEADLINE = [
+  ["From", "musical", "idea"],
+  ["to", "audience."],
+];
 
 export default function Home() {
   return (
@@ -27,13 +31,20 @@ export default function Home() {
         </div>
 
         <div className="hero-stage mx-auto flex min-h-svh w-full max-w-[1200px] flex-col items-center justify-center px-5 pt-24 pb-8 text-center md:px-6">
-          <p className="enter-eyebrow text-xs font-medium tracking-[0.16em] text-smoke uppercase" style={delay(0.05)}>
+          <p
+            className="enter-eyebrow text-xs font-medium tracking-[0.16em] text-smoke uppercase"
+            style={delay(0.05)}
+          >
             Your agentic studio
           </p>
 
           <h1 className="mt-5 font-display text-[clamp(1.5rem,4.6vw,3.75rem)] leading-[1.05] font-bold tracking-normal text-balance text-cream uppercase">
             {HEADLINE.map((line, li) => (
-              <span key={li} className="hero-line" style={delay(0.1 + li * 0.15)}>
+              <span
+                key={li}
+                className="hero-line"
+                style={delay(0.1 + li * 0.15)}
+              >
                 {li > 0 && <br className="hidden sm:block" />}
                 {li > 0 && " "}
                 {line.map((word, wi) => (
@@ -41,7 +52,10 @@ export default function Home() {
                     {wi > 0 && " "}
                     <span className="hero-word-mask">
                       {/* Each line slams down: line 1 lands at 0.2s, line 2 at 0.35s. */}
-                      <span className="hero-word" style={delay(0.1 + li * 0.15)}>
+                      <span
+                        className="hero-word"
+                        style={delay(0.1 + li * 0.15)}
+                      >
                         {word}
                       </span>
                     </span>
@@ -51,22 +65,23 @@ export default function Home() {
             ))}
           </h1>
 
-          <p className="enter-wash mt-6 max-w-[34rem] text-base leading-relaxed text-smoke sm:text-lg" style={delay(0.35)}>
-            Edit your content seamlessly with Soundverse Agent One. Simply create, edit, distribute music and reach
-            millions of people.
+          <p
+            className="enter-wash mt-6 max-w-[34rem] text-base leading-relaxed text-smoke sm:text-lg"
+            style={delay(0.35)}
+          >
+            Edit your content seamlessly with Soundverse Agent One. Simply
+            create, edit, distribute music and reach millions of people.
           </p>
 
           <div className="mt-10 w-full max-w-[44rem]">
             <Composer />
           </div>
         </div>
-
-
       </section>
 
       <RecognitionMarquee />
       <MadeOnSoundverse />
-
+      <Footer />
     </main>
   );
 }

@@ -221,7 +221,7 @@ export default function MadeOnSoundverse() {
           />
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute inset-x-[-400px] bottom-0 z-20 h-[360px] bg-gradient-to-t from-black from-10% to-transparent"
+            className="pointer-events-none absolute inset-x-[-400px] -bottom-1 z-20 h-[364px] bg-gradient-to-t from-black from-10% to-transparent"
           />
         </div>
       </div>
