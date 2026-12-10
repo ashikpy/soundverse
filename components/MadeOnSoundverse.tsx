@@ -2,7 +2,7 @@
 
 import { type CSSProperties, useEffect, useRef, useState } from "react";
 import { TRACKS, VIDEOS, type ShowcaseTrack } from "@/lib/showcase";
-import { TitleHeat } from "./TitleHeat";
+import HeatTitle from "./HeatTitle";
 
 // "Made on Soundverse": the launch film framed in the middle of a collage of real community songs,
 // laid out exactly as the Figma frame "MacBook Air - 3" (1280 x 2169). Tiles bleed off both edges
@@ -124,6 +124,9 @@ const DECOR: Record<number, Decor> = {
 const at = (b: Box, i = 0) =>
   ({ left: b.x, top: b.y, width: b.w, height: b.h, "--i": i }) as CSSProperties;
 
+// Entrance delay for a grid cell once it is on screen: a left-to-right sweep, 0.3s across the stage.
+const cellDelay = (b: Box) => Math.round(b.x * 0.25);
+
 export default function MadeOnSoundverse() {
   const sectionRef = useRef<HTMLElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
@@ -146,6 +149,24 @@ export default function MadeOnSoundverse() {
     return () => io.disconnect();
   }, []);
 
+  // Grid cells enter one by one as each scrolls into view, not all at once with the stage.
+  useEffect(() => {
+    const el = stageRef.current;
+    if (!el) return;
+    const cells = new IntersectionObserver(
+      (entries) => {
+        for (const e of entries) {
+          if (!e.isIntersecting) continue;
+          e.target.classList.add("is-in");
+          cells.unobserve(e.target);
+        }
+      },
+      { rootMargin: "0px 0px -12% 0px" },
+    );
+    el.querySelectorAll(".sv-cell").forEach((c) => cells.observe(c));
+    return () => cells.disconnect();
+  }, []);
+
   return (
     <section
       ref={sectionRef}
@@ -162,7 +183,9 @@ export default function MadeOnSoundverse() {
           className={`made-stage absolute top-0 left-1/2 -translate-x-1/2 ${inView ? "in" : ""}`}
           style={{ width: STAGE.w, height: STAGE.h, top: -LIFT }}
         >
-          <Heading
+          <HeatTitle
+            text={TITLE}
+            id="made-title"
             className="absolute left-1/2 w-[1161px] -translate-x-1/2"
             style={{ top: 147 + LIFT }}
           />
@@ -178,14 +201,25 @@ export default function MadeOnSoundverse() {
             <span className="film-heat absolute" />
           </div>
 
+          {/* Entrance, once, as each cell scrolls into view: its lines draw in from its top-left
+              corner, then its face or icon pops in. --d staggers cells left to right. */}
           {CELLS.map((b, i) => (
             <div
               key={`c${i}`}
               aria-hidden="true"
-              className={`sv-tile absolute flex items-center justify-center border border-[#333] ${CELL_FILL[i] ?? ""}`}
-              style={at(b, 1)}
+              className="sv-cell absolute flex items-center justify-center"
+              style={{ ...at(b), "--d": `${cellDelay(b)}ms` } as CSSProperties}
             >
-              {DECOR[i] && <CellDecor decor={DECOR[i]} />}
+              {CELL_FILL[i] && (
+                <span
+                  className={`sv-cell-fill absolute inset-0 ${CELL_FILL[i]}`}
+                />
+              )}
+              {DECOR[i] && (
+                <span className="sv-pop relative">
+                  <CellDecor decor={DECOR[i]} />
+                </span>
+              )}
             </div>
           ))}
 
@@ -228,7 +262,7 @@ export default function MadeOnSoundverse() {
 
       {/* Below 1280px: heading, film, then a swipeable row of songs */}
       <div className="px-5 py-20 min-[80rem]:hidden md:px-6">
-        <Heading />
+        <HeatTitle text={TITLE} id="made-title" />
         <div className="mx-auto mt-10 aspect-video w-full max-w-[845px]">
           <FilmFrame onPlay={player.stop} />
         </div>
@@ -248,105 +282,6 @@ const TITLE = "Hear what one prompt makes";
 
 // The title doubles as the equaliser: while a song plays, each letter stretches from its baseline
 // with its own slice of the spectrum (--eq, set by usePlayer); at rest it is the plain Figma title.
-function Heading({
-  className = "",
-  style,
-}: {
-  className?: string;
-  style?: CSSProperties;
-}) {
-  const ref = useRef<HTMLHeadingElement>(null);
-  const textRef = useRef<HTMLSpanElement>(null);
-
-  // Pin the edge blurs to where the letters end: the lines are narrower than the title box.
-  useEffect(() => {
-    const box = textRef.current;
-    if (!box) return;
-    const fit = () => {
-      const b = box.getBoundingClientRect();
-      const rects = [...box.querySelectorAll("[data-eq]")].map((el) =>
-        el.getBoundingClientRect(),
-      );
-      if (!rects.length) return;
-      const l = Math.min(...rects.map((c) => c.left));
-      const r = Math.max(...rects.map((c) => c.right));
-      box.style.setProperty("--text-l", `${l - b.left}px`);
-      box.style.setProperty("--text-r", `${b.right - r}px`);
-    };
-    document.fonts.ready.then(fit);
-    const ro = new ResizeObserver(fit);
-    ro.observe(box);
-    return () => ro.disconnect();
-  }, []);
-  return (
-    <h2
-      ref={ref}
-      id="made-title"
-      aria-label={TITLE}
-      style={style}
-      className={`text-center font-display text-[clamp(1.5rem,4.6vw,3.75rem)] leading-[1.05] font-bold tracking-normal text-balance text-cream uppercase ${className.includes("absolute") ? "" : "relative"} ${className}`}
-    >
-      <span ref={textRef} aria-hidden="true" className="relative inline-block">
-        {/* Progressive blur at both ends: five stacked bands, each blurring more and reaching
-            less far in, so the blur ramps up smoothly toward the outer edge. */}
-        <span
-          className="edge-blur edge-blur--l"
-          style={{ "--i": 0, "--b": "1px" } as CSSProperties}
-        />
-        <span
-          className="edge-blur edge-blur--r"
-          style={{ "--i": 0, "--b": "1px" } as CSSProperties}
-        />
-        <span
-          className="edge-blur edge-blur--l"
-          style={{ "--i": 1, "--b": "2px" } as CSSProperties}
-        />
-        <span
-          className="edge-blur edge-blur--r"
-          style={{ "--i": 1, "--b": "2px" } as CSSProperties}
-        />
-        <span
-          className="edge-blur edge-blur--l"
-          style={{ "--i": 2, "--b": "4px" } as CSSProperties}
-        />
-        <span
-          className="edge-blur edge-blur--r"
-          style={{ "--i": 2, "--b": "4px" } as CSSProperties}
-        />
-        <span
-          className="edge-blur edge-blur--l"
-          style={{ "--i": 3, "--b": "8px" } as CSSProperties}
-        />
-        <span
-          className="edge-blur edge-blur--r"
-          style={{ "--i": 3, "--b": "8px" } as CSSProperties}
-        />
-        <span
-          className="edge-blur edge-blur--l"
-          style={{ "--i": 4, "--b": "16px" } as CSSProperties}
-        />
-        <span
-          className="edge-blur edge-blur--r"
-          style={{ "--i": 4, "--b": "16px" } as CSSProperties}
-        />
-        {TITLE.split(" ").map((word, w) => (
-          <span key={w}>
-            {w > 0 && " "}
-            <span className="inline-block whitespace-nowrap">
-              {[...word].map((ch, c) => (
-                <span key={c} data-eq className="eq-char">
-                  {ch}
-                </span>
-              ))}
-            </span>
-          </span>
-        ))}
-      </span>
-      <TitleHeat target={ref} />
-    </h2>
-  );
-}
-
 /* ---------- Cell pieces ---------- */
 
 type Glyph = "mic" | "wave" | "globe";

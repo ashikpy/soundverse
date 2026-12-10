@@ -588,6 +588,51 @@ body {
   transition-delay: calc(var(--i, 0) * 40ms);
 }
 
+/* Grid cell entrance (once per cell, as it scrolls into view): the cell's horizontal lines grow
+   from its left edge and its vertical lines from its top, over 0.7s after its delay (--d, a
+   left-to-right stagger). Each cell starts as it scrolls into view. Its dot or hatch fill fades up with them, and its face or icon pops in
+   from 0.6x just as the lines finish. */
+.sv-cell::before,
+.sv-cell::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.sv-cell::before {
+  border-block: 1px solid #333;
+  transform: scaleX(0);
+  transform-origin: left;
+}
+.sv-cell::after {
+  border-inline: 1px solid #333;
+  transform: scaleY(0);
+  transform-origin: top;
+}
+.sv-cell-fill,
+.sv-pop {
+  opacity: 0;
+}
+.sv-pop {
+  scale: 0.6;
+}
+.sv-cell.is-in::before,
+.sv-cell.is-in::after {
+  transform: none;
+  transition: transform 0.7s cubic-bezier(0.65, 0, 0.35, 1) var(--d, 0ms);
+}
+.sv-cell.is-in .sv-cell-fill {
+  opacity: 1;
+  transition: opacity 0.8s ease-out calc(var(--d, 0ms) + 200ms);
+}
+.sv-cell.is-in .sv-pop {
+  opacity: 1;
+  scale: 1;
+  transition:
+    opacity 0.4s ease-out calc(var(--d, 0ms) + 500ms),
+    scale 0.6s cubic-bezier(0.34, 1.56, 0.64, 1) calc(var(--d, 0ms) + 500ms);
+}
+
 /* Song tile entrance (once, when the tile scrolls into view):
    0 - 0.9s   two amber comets trace the frame from the top-left, drawing the line behind them
    0.9s       they meet at the bottom-right
@@ -727,8 +772,35 @@ body {
 
 @media (prefers-reduced-motion: reduce) {
   .made-stage .sv-tile,
-  .made-stage.in .sv-tile {
+  .made-stage.in .sv-tile,
+  .sv-cell-fill,
+  .sv-pop {
     opacity: 1;
+    scale: 1;
     transition: none;
+  }
+  .sv-cell::before,
+  .sv-cell::after {
+    transform: none;
+    transition: none;
+  }
+}
+
+/* Footer record: a slow turn at rest, plus a faster one layered inside while a song plays.
+   Two layers, because changing one animation's duration mid-turn makes the disc jump. */
+.record-spin {
+  animation: record-turn 16s linear infinite;
+}
+.record-spin--play {
+  animation-duration: 3s;
+}
+@keyframes record-turn {
+  to {
+    rotate: 360deg;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .record-spin {
+    animation: none;
   }
 }

@@ -8,6 +8,7 @@
  * at any size, unlike Paper's own Heatmap, which rasterises the image to 1000px first.
  */
 
+import { isRecordPlaying, readRecordLevel } from "@/lib/recordSignal";
 import { useEffect, useRef, type CSSProperties } from "react";
 
 // The hero shader's amber ramp (HeroWaves), stopping at the accent: the lighter cream steps
@@ -29,6 +30,12 @@ precision highp float;
 uniform sampler2D uField;
 // The mark's diameter as a share of the canvas width (can be over 1: the mark overflows).
 uniform float uMark;
+// Entrance progress, 0 to 1: the dots grow in as a ripple from the centre outwards.
+uniform float uIntro;
+// Frame counter: reseeds the film grain every frame, as in the hero shader.
+uniform float uSeed;
+// The footer record: x is how far playback has faded in (0 to 1), y the song's loudness (0 to 1).
+uniform vec2 uAudio;
 uniform vec2 uFieldScale;
 uniform vec2 uResolution;
 uniform float uTime;
@@ -61,8 +68,31 @@ struct Surface {
   float time;
 };
 
+// Entrance: erode the mark so each dot starts at nothing and grows to full size, starting at the
+// centre and reaching the outer ring last. Applied to every field read, so the glow stays in step.
+float introErode(vec2 q) {
+  if (uIntro >= 1.0) return 0.0;
+  float k = clamp((uIntro * 1.7 - length(q) * 1.1) / 0.6, 0.0, 1.0);
+  k = k * k * (3.0 - 2.0 * k);
+  return (1.0 - k) * 0.16;
+}
+
+// Hover: the pointer in canvas pixels (y down) and its strength, 0 to 1, eased in and out.
+uniform vec3 uCursor;
+// The pointer in field units, set at the top of main().
+vec2 g_cursor = vec2(0.0);
+const float HOVER_R = 0.07;
+
+// How close a point is to the pointer: 1 under it, falling off over about one dot's width.
+float hoverAt(vec2 q) {
+  if (uCursor.z < 0.001) return 0.0;
+  vec2 v = q - g_cursor;
+  return uCursor.z * exp(-dot(v, v) / (HOVER_R * HOVER_R));
+}
+
 float shapeAt(vec2 q) {
-  return texture(uField, q * uFieldScale + 0.5).r;
+  // Dots near the pointer swell a little, read through every field lookup so glow follows.
+  return texture(uField, q * uFieldScale + 0.5).r + introErode(q) - 0.006 * hoverAt(q);
 }
 
 const float m_box = 1.6;
@@ -125,9 +155,14 @@ float m_shadow(vec2 uv, float t, float contour) {
   return min(s, 1.0);
 }
 
+// Per-pixel dither (interleaved gradient noise). The original sin hash on frag * 0.01 drew
+// visible grain at footer size.
 float m_hash(vec2 p) {
-  return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453123);
+  return fract(52.9829189 * fract(dot(floor(p), vec2(0.06711056, 0.00583715))));
 }
+
+// Half-width of the dots' soft edge, in field units.
+const float EDGE = 0.022;
 
 vec4 material(Surface s) {
   vec2 tex = s.p / (1.75 * m_box) + 0.5;
@@ -139,9 +174,9 @@ vec4 material(Surface s) {
   vec2 c = tex - 0.5;
   vec2 au = vec2(c.x * cos(a) - c.y * sin(a), c.x * sin(a) + c.y * cos(a)) + 0.5;
 
-  // Edge width in screen pixels (about 1.5), not field units: the fixed 0.011 * m_box was tuned
-  // for small marks and blurred the dots' edges across ~25px at footer size.
-  float shape = clamp(0.5 + s.d / (1.5 * s.px), 0.0, 1.0);
+  // Soft edge, like the hero's heat: each dot fades out over EDGE field units either side of its
+  // outline (about 35px at desktop footer size), and the grain in main() breaks the fade up.
+  float shape = smoothstep(-EDGE, EDGE, s.d);
   float sigma = 0.15 * m_box;
   float r = sigma * 0.65;
   float soft = sigma * 0.9;
@@ -150,7 +185,7 @@ vec4 material(Surface s) {
   big += m_cdf(shapeAt(s.p - vec2(r, 0.0)) / soft) * 0.2;
   big += m_cdf(shapeAt(s.p + vec2(0.0, r)) / soft) * 0.2;
   big += m_cdf(shapeAt(s.p - vec2(0.0, r)) / soft) * 0.2;
-  float small = m_cdf(s.d / (0.008 * m_box));
+  float small = m_cdf(s.d / (0.004 * m_box));
   float outerBlur = shape * (1.0 - big);
   float innerBlur = (1.0 - shape) * big;
   float contour = (1.0 - shape) * small;
@@ -161,6 +196,8 @@ vec4 material(Surface s) {
   inner = mix(inner, 0.0, m_shadow(au, t3, innerBlur));
   inner *= 2.0 * P_innerGlow;
   inner += P_contour * 2.0 * contour;
+  // Floor: while the light sweep passes, a dot dims but stays readable instead of going black.
+  inner = max(inner, 0.6);
   inner = min(1.0, inner) * (1.0 - shape);
 
   float band = fract(t1 * 3.0 - 0.1);
@@ -171,7 +208,7 @@ vec4 material(Surface s) {
 
   inner = pow(inner, 1.2);
   float heat = clamp(inner + outer, 0.0, 1.0);
-  heat += (0.005 + 0.35 * P_noise) * (m_hash(s.frag * 0.01) - 0.5);
+  heat += (0.005 + 0.35 * P_noise) * (m_hash(s.frag) - 0.5);
 
   float n = N_colors;
   float mixer = heat * n;
@@ -190,10 +227,24 @@ vec4 material(Surface s) {
   float back = C_base.a * s.cov;
   col += C_base.rgb * back * (1.0 - alpha);
   alpha += back * (1.0 - alpha);
-  col += 0.02 * alpha * (m_hash(s.frag * 0.01 + 1.0) - 0.5);
+  col += 0.02 * alpha * (m_hash(s.frag + 7.0) - 0.5);
   if (alpha < 1e-4) return vec4(0.0);
   return vec4(col / alpha, alpha);
 }
+
+// Film grain, the hero shader's speckle: white noise per device pixel, new every frame.
+uint g_hashu(uint x) {
+  x ^= x >> 16u; x *= 0x7feb352du;
+  x ^= x >> 15u; x *= 0x846ca68bu;
+  x ^= x >> 16u; return x;
+}
+float g_speckle(vec2 p, float seed) {
+  ivec2 c = ivec2(floor(p));
+  uint h = g_hashu(uint(c.x) * 0x9e3779b9u ^ g_hashu(uint(c.y) + 0x7f4a7c15u + uint(seed) * 0x632be5abu));
+  return float(h) / 4294967295.0;
+}
+// Same strength as the hero (Heatwave's default grain).
+const float GRAIN = 0.25;
 
 void main() {
   // The field is the mark plus a 0.3 margin on each side (1.6x its size), so the mark spans
@@ -201,6 +252,7 @@ void main() {
   float unit = uResolution.x * uMark / 1.25;
   vec2 frag = vec2(gl_FragCoord.x, uResolution.y - gl_FragCoord.y);
   vec2 p = (frag - uResolution * 0.5) / unit;
+  g_cursor = (uCursor.xy - uResolution * 0.5) / unit;
   float px = 1.0 / unit;
   float d = shapeAt(p);
   float aa = clamp(length(vec2(dFdx(d), dFdy(d))), px * 0.5, px * 1.5);
@@ -213,15 +265,33 @@ void main() {
   s.px = px;
   s.d = d;
   s.aa = aa;
-  s.cov = clamp(0.5 - d / aa, 0.0, 1.0);
+  s.cov = 1.0 - smoothstep(-EDGE, EDGE, d);
   s.slope = 0.0;
   s.n = vec2(0.0);
   s.time = uTime;
 
+  // Far from every dot nothing shows (the material only reaches MATERIAL_REACH out), so skip
+  // the material and its five field lookups for the black between dots.
+  if (d >= MATERIAL_REACH && s.cov <= 0.0) {
+    outColor = vec4(0.0);
+    return;
+  }
   vec4 m = material(s);
   float reach = 1.0 - smoothstep(MATERIAL_REACH * 0.55, MATERIAL_REACH, d);
   float a = clamp(MATERIAL_OUTSIDE ? m.a * max(reach, s.cov) : m.a * s.cov, 0.0, 1.0);
-  outColor = vec4(clamp(m.rgb, 0.0, 1.0) * a, a);
+  // Dissolve the soft edge into specks, as the hero's ramp does: jitter the opacity hardest
+  // where it is halfway, and not at all inside the dot or out in the black.
+  float jitter = g_speckle(gl_FragCoord.xy + 13.0, uSeed) - 0.5;
+  a = clamp(a + jitter * 4.0 * a * (1.0 - a) * 0.9, 0.0, 1.0);
+  // Grain only where the dots are, so the black around them stays clean, as in the hero.
+  float speck = (g_speckle(gl_FragCoord.xy, uSeed) - 0.5) * GRAIN;
+  // While the record plays, the dots' opacity follows the beat: nearly gone between hits, full
+  // on a strong one. Paused, they stay as they were.
+  a *= mix(1.0, 0.08 + 0.92 * uAudio.y, uAudio.x);
+  // Dots near the pointer warm toward cream.
+  vec3 lit = mix(clamp(m.rgb, 0.0, 1.0), vec3(1.0, 0.88, 0.62), 0.45 * hoverAt(p));
+  vec3 col = (lit + speck) * a;
+  outColor = vec4(clamp(col, 0.0, a), a);
 }
 `;
 
@@ -284,6 +354,9 @@ const distances = (grid: Float64Array, width: number, height: number) => {
   for (let x = 0; x < width; x++) solve(grid, x, width, height, f, v, z);
   for (let y = 0; y < height; y++) solve(grid, y * width, 1, width, f, v, z);
 };
+
+// Length of the entrance ripple.
+const INTRO_MS = 2200;
 
 type Field = { data: Float32Array; width: number; height: number };
 
@@ -420,6 +493,33 @@ export default function FooterHeat({
     let visible = false;
     let mark = 0.75;
     const started = performance.now();
+    let introStart: number | null = null;
+    let grainFrame = 0;
+    let playMix = 0;
+    // Pointer in CSS pixels relative to the canvas: current (x, y, z) and target (tx, ty, tz).
+    const hover = { x: 0, y: 0, z: 0, tx: 0, ty: 0, tz: 0 };
+    // The canvas sits behind the footer's content, so listen on its parent.
+    const area = canvas.parentElement ?? canvas;
+    const onMove = (e: PointerEvent) => {
+      if (e.pointerType !== "mouse") return;
+      const rect = canvas.getBoundingClientRect();
+      hover.tx = e.clientX - rect.left;
+      hover.ty = e.clientY - rect.top;
+      // Jump to the pointer on entry, so the glow does not slide in from the last spot.
+      if (hover.z < 0.01) {
+        hover.x = hover.tx;
+        hover.y = hover.ty;
+      }
+      hover.tz = 1;
+    };
+    const onLeave = () => {
+      hover.tz = 0;
+    };
+    area.addEventListener("pointermove", onMove);
+    area.addEventListener("pointerleave", onLeave);
+    const reduced = window.matchMedia(
+      "(prefers-reduced-motion: reduce)",
+    ).matches;
 
     const pack = (o: typeof settings.current) => {
       const params = new Float32Array(32);
@@ -441,7 +541,8 @@ export default function FooterHeat({
       frame = 0;
       if (!field || !visible) return;
       frame = requestAnimationFrame(render);
-      // Capped at 1.5x: the canvas is large, and edges are antialiased in the shader.
+      // 1.5x on Retina: the dots' edges are soft and grainy now, so 2x bought nothing visible and
+      // cost 1.8x the pixels.
       const ratio = Math.min(window.devicePixelRatio || 1, 1.5);
       const width = Math.max(1, Math.round(canvas.clientWidth * ratio));
       const height = Math.max(1, Math.round(canvas.clientHeight * ratio));
@@ -464,11 +565,47 @@ export default function FooterHeat({
         fieldUnit / field.height,
       );
       gl.uniform1f(uniform("uTime"), (now - started) / 1000);
+      // The entrance starts the first frame the footer is on screen with the field ready.
+      if (introStart === null) introStart = now;
+      const intro = reduced ? 1 : Math.min(1, (now - introStart) / INTRO_MS);
+      gl.uniform1f(uniform("uIntro"), intro);
+      gl.uniform1f(uniform("uSeed"), ++grainFrame);
+      // Fade the song reaction in and out over about half a second, so play and pause do not snap.
+      playMix += ((isRecordPlaying() ? 1 : 0) - playMix) * 0.06;
+      gl.uniform2f(uniform("uAudio"), reduced ? 0 : playMix, readRecordLevel());
+      // Ease the hover toward the pointer, and in or out as it enters or leaves.
+      hover.x += (hover.tx - hover.x) * 0.2;
+      hover.y += (hover.ty - hover.y) * 0.2;
+      hover.z += (hover.tz - hover.z) * 0.08;
+      gl.uniform3f(
+        uniform("uCursor"),
+        hover.x * ratio,
+        hover.y * ratio,
+        hover.z,
+      );
       gl.uniform4fv(uniform("uMatP"), params);
       gl.uniform4fv(uniform("uMatC"), palette);
       gl.uniform4f(uniform("uSurface"), 0.04, 0, 0, 0);
       gl.uniform1i(uniform("uField"), 0);
       gl.clearColor(0, 0, 0, 0);
+      // Shade only the part of the canvas on screen (plus a margin for fast scrolls): the ring
+      // block is taller than the viewport, and the rest was costing as much again per frame.
+      const rect = canvas.getBoundingClientRect();
+      const margin = 120;
+      const top = Math.max(0, -rect.top - margin);
+      const bottom = Math.min(
+        rect.height,
+        window.innerHeight - rect.top + margin,
+      );
+      if (bottom <= top) return;
+      const scale = height / rect.height;
+      gl.enable(gl.SCISSOR_TEST);
+      gl.scissor(
+        0,
+        Math.floor((rect.height - bottom) * scale),
+        width,
+        Math.ceil((bottom - top) * scale),
+      );
       gl.clear(gl.COLOR_BUFFER_BIT);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     };
@@ -524,6 +661,8 @@ export default function FooterHeat({
     io.observe(canvas);
 
     return () => {
+      area.removeEventListener("pointermove", onMove);
+      area.removeEventListener("pointerleave", onLeave);
       alive = false;
       io.disconnect();
       near.disconnect();

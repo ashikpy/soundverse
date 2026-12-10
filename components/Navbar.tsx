@@ -210,7 +210,8 @@ export default function Navbar() {
             <Logo />
           </Link>
 
-          <ul className="hidden items-center gap-1 md:flex">
+          {/* From lg, centred on the page, not between the logo and the buttons, which differ in width. Below lg there is no room to centre without overlapping them. */}
+          <ul className="hidden items-center gap-1 md:flex lg:absolute lg:left-1/2 lg:-translate-x-1/2">
             {MENUS.map((m) => (
               <li key={m.id} className="nav-enter" onPointerEnter={(e) => e.pointerType === "mouse" && hoverOpen(m.id)}>
                 <button

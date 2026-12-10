@@ -1,4 +1,5 @@
 import FooterHeat from "@/components/FooterHeat";
+import RecordPlayer from "@/components/RecordPlayer";
 
 // The top few pages per group; the full list lives in the navbar menus.
 const COLUMNS = [
@@ -40,8 +41,8 @@ const SOCIALS = [
 ];
 
 /**
- * Footer: the Soundverse mark, larger than the screen, glowing in the heatmap shader, with the
- * closing call to action set in its hollow centre, and the links in a frosted card, styled like
+ * Footer: the Soundverse mark, larger than the screen, glowing in the heatmap shader, with a
+ * spinning record that plays the showcase songs in its hollow centre, and the links in a frosted card, styled like
  * the hero composer, floating over the ring's lower edge.
  */
 export default function Footer() {
@@ -52,37 +53,22 @@ export default function Footer() {
       {/* Taller than the screen (by 2x the room wanted above the call to action) so the ring fills
           the space under the song section instead of leaving an empty band. */}
       <div className="relative flex h-[calc(max(760px,100svh)+320px)] items-center justify-center sm:h-[calc(max(760px,100svh)+680px)]">
-        <FooterHeat className="absolute inset-0 -z-10 size-full [mask-image:linear-gradient(to_bottom,transparent,#000_20%,#000_72%,transparent)] [--mark:3.2] sm:[--mark:1.7]" />
+        <FooterHeat className="absolute inset-0 -z-10 size-full [mask-image:linear-gradient(to_bottom,transparent,#000_20%,#000_72%,transparent)] [--mark:2.8] sm:[--mark:1.45]" />
 
-        <div className="flex w-full flex-col items-center px-5 text-center sm:w-[49cqw] sm:px-0">
-          <p className="text-xs font-medium tracking-[0.16em] text-smoke uppercase">
-            Your next song
-          </p>
-          <h2 className="mt-5 font-display text-2xl leading-[1.05] font-bold text-cream uppercase sm:text-[clamp(1.75rem,4cqw,3.75rem)]">
-            Is one prompt away.
-          </h2>
-          <p className="mt-5 text-sm leading-relaxed text-smoke sm:text-base">
-            1,000 free tokens · No credit card
-          </p>
-          <div className="mt-8 flex flex-wrap justify-center gap-3">
-            <a
-              href="/home"
-              className="rounded-md bg-cream px-5 py-3 text-sm font-semibold whitespace-nowrap text-canvas transition-colors hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber"
-            >
-              Start creating free
-            </a>
-            <a
-              href="/enterprise"
-              className="rounded-md border border-white/15 bg-black/40 px-5 py-3 text-sm font-semibold whitespace-nowrap text-cream backdrop-blur-md transition-colors hover:border-white/35 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber"
-            >
-              Talk to sales
-            </a>
-          </div>
-        </div>
+        {/* The record fills about 70% of the ring's hollow centre: the hollow is a third of the
+            mark, and the mark is 2.8x the width on phones, 1.45x from sm up. */}
+        <RecordPlayer
+          src="/audio/chai-ki-tapri.mp3"
+          title="Chai Ki Tapri (Rapped Version)"
+          coverArt="/record-cover.webp"
+          className="size-[64cqw] sm:size-[34cqw] sm:max-w-[560px] sm:max-h-[560px]"
+        />
       </div>
 
       {/* The card floats over the ring's lower dots, which glow through its glass. */}
-      <div className="relative -mt-28 px-5 pb-10 md:px-6">
+      {/* From sm up the card rises over the record's lower half: its top sits exactly at the ring
+          block's centre, where the record is centred. */}
+      <div className="relative -mt-28 px-5 pb-10 sm:mt-[calc((max(760px,100svh)+680px)/-2)] md:px-6">
         <div className="relative mx-auto max-w-[1200px] overflow-hidden rounded-2xl border border-white/12 bg-[rgba(10,10,12,0.45)] bg-[linear-gradient(180deg,rgba(255,255,255,0.06)_0%,rgba(255,255,255,0.015)_100%)] shadow-[inset_0_1px_0_rgba(255,255,255,0.1),0_25px_50px_-12px_rgba(0,0,0,0.6)] backdrop-blur-2xl backdrop-saturate-150">
           {/* Header row, like the composer's mode bar. */}
           <div className="flex items-center justify-between gap-3 border-b border-white/8 px-4 py-3 sm:px-5">
