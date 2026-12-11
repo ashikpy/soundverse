@@ -11,6 +11,9 @@ export const metadata: Metadata = {
   title: "Soundverse — From musical idea to audience",
   description:
     "Soundverse is the AI studio where music, video, lyrics and voice are generated from a prompt and directed by Agent One.",
+  // An unofficial redesign concept: keep it out of search results so it never competes with the
+  // real soundverse.ai.
+  robots: { index: false, follow: false },
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
@@ -19,7 +22,11 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       <head>
         {/* Panchang (display face) is served by Fontshare; next/font cannot load it. */}
         <link rel="preconnect" href="https://api.fontshare.com" />
-        <link rel="preconnect" href="https://cdn.fontshare.com" crossOrigin="" />
+        <link
+          rel="preconnect"
+          href="https://cdn.fontshare.com"
+          crossOrigin=""
+        />
         <link
           rel="stylesheet"
           href="https://api.fontshare.com/v2/css?f[]=panchang@600,700&display=swap"
