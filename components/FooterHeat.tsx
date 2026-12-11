@@ -28,6 +28,9 @@ precision highp float;
 #define MATERIAL_OUTSIDE true
 #define MATERIAL_REACH 0.3200
 uniform sampler2D uField;
+// The original logo's colour for each point of the field (amber at the top, through coral and
+// pink, to purple and blue at the bottom); shown while the record plays.
+uniform sampler2D uBrand;
 // The mark's diameter as a share of the canvas width (can be over 1: the mark overflows).
 uniform float uMark;
 // Entrance progress, 0 to 1: the dots grow in as a ripple from the centre outwards.
@@ -288,8 +291,16 @@ void main() {
   // While the record plays, the dots' opacity follows the beat: nearly gone between hits, full
   // on a strong one. Paused, they stay as they were.
   a *= mix(1.0, 0.08 + 0.92 * uAudio.y, uAudio.x);
+  // While playing, each dot takes its colour from the original logo, keeping the material's
+  // shading: the heat colour's brightness scales the brand colour.
+  vec3 heat = clamp(m.rgb, 0.0, 1.0);
+  vec3 brand = texture(uBrand, p * uFieldScale + 0.5).rgb;
+  // Lift each colour to full strength, so pink and blue glow as brightly as the amber.
+  brand /= max(max(brand.r, brand.g), max(brand.b, 0.001));
+  float shade = dot(heat, vec3(0.2126, 0.7152, 0.0722)) / 0.55;
+  heat = mix(heat, clamp(brand * shade, 0.0, 1.0), uAudio.x);
   // Dots near the pointer warm toward cream.
-  vec3 lit = mix(clamp(m.rgb, 0.0, 1.0), vec3(1.0, 0.88, 0.62), 0.45 * hoverAt(p));
+  vec3 lit = mix(heat, vec3(1.0, 0.88, 0.62), 0.45 * hoverAt(p));
   vec3 col = (lit + speck) * a;
   outColor = vec4(clamp(col, 0.0, a), a);
 }
@@ -363,6 +374,99 @@ type Field = { data: Float32Array; width: number; height: number };
 // Rasterise the mark's alpha and turn it into a signed distance field (negative inside).
 // Margin added on each side of the mark in the field, as a share of its long side.
 const PAD = 0.3;
+
+// Centre (x, y, in the mark's 538 x 553 viewBox) and colour of each dot in the original colour
+// logo, soundverse.ai/assets/soundverse_horizontal_colour.svg.
+const BRAND_DOTS: [number, number, string][] = [
+  [268.2, 33.1, "#fea306"],
+  [96.6, 111.4, "#fd9413"],
+  [146.6, 166.2, "#fd673d"],
+  [174.1, 55.2, "#fd9410"],
+  [200.6, 125.8, "#fd9210"],
+  [268.2, 109.3, "#fe9a0d"],
+  [335.9, 125.8, "#fd8f13"],
+  [362.2, 55.3, "#fe7c2b"],
+  [390.2, 166.2, "#fd5851"],
+  [440.1, 111.4, "#fe4b71"],
+  [33.4, 284.5, "#fd5462"],
+  [49.8, 191.4, "#fd9312"],
+  [112.8, 224.2, "#fd545b"],
+  [165.3, 245.4, "#fe4e62"],
+  [187.5, 206.0, "#fd6245"],
+  [223.8, 179.4, "#fd861a"],
+  [267.9, 168.7, "#fe950c"],
+  [313.5, 179.2, "#ff8e11"],
+  [349.2, 206.1, "#fd673c"],
+  [371.5, 244.9, "#fe525a"],
+  [424.0, 224.6, "#fd496f"],
+  [487.0, 191.4, "#fe43be"],
+  [503.6, 284.4, "#f54aec"],
+  [53.6, 373.0, "#fe4781"],
+  [105.5, 289.5, "#fd468e"],
+  [123.5, 353.9, "#fc42bb"],
+  [161.9, 291.8, "#fd458d"],
+  [167.3, 406.6, "#f952f0"],
+  [175.2, 336.0, "#fd41c7"],
+  [208.6, 368.2, "#f953f3"],
+  [249.7, 386.2, "#ed4ff9"],
+  [289.5, 386.3, "#e14ff8"],
+  [328.3, 368.2, "#ef4af3"],
+  [361.4, 335.9, "#fe3fc7"],
+  [369.8, 406.8, "#b25afc"],
+  [375.0, 291.8, "#fe428c"],
+  [414.0, 354.0, "#dc4fee"],
+  [431.6, 289.4, "#fd3fac"],
+  [483.4, 372.9, "#a15bfd"],
+  [104.5, 449.8, "#fe43ad"],
+  [184.7, 498.1, "#dc51f7"],
+  [230.5, 439.5, "#cb53fc"],
+  [268.8, 519.4, "#7864fd"],
+  [305.8, 439.4, "#975efd"],
+  [352.0, 498.2, "#367afe"],
+  [432.4, 449.7, "#4e72fe"],
+];
+const BRAND_VIEW = { w: 538, h: 553 };
+
+// A small RGBA texture over the same area as the field, each texel blending the nearest logo
+// dots' colours, so a dot shows its own colour and the glow between dots shades smoothly.
+const brandColors = (field: Field) => {
+  const pad = Math.round(1000 * PAD);
+  const markW = field.width - pad * 2;
+  const markH = field.height - pad * 2;
+  const width = 128;
+  const height = Math.round((width * field.height) / field.width);
+  const dots = BRAND_DOTS.map(([x, y, hex]) => {
+    const n = parseInt(hex.slice(1), 16);
+    return [x, y, (n >> 16) & 255, (n >> 8) & 255, n & 255];
+  });
+  const data = new Uint8Array(width * height * 4);
+  for (let j = 0; j < height; j++) {
+    for (let i = 0; i < width; i++) {
+      const x =
+        ((((i + 0.5) / width) * field.width - pad) / markW) * BRAND_VIEW.w;
+      const y =
+        ((((j + 0.5) / height) * field.height - pad) / markH) * BRAND_VIEW.h;
+      let r = 0;
+      let g = 0;
+      let b = 0;
+      let total = 0;
+      for (const [dx, dy, dr, dg, db] of dots) {
+        const d2 = (x - dx) ** 2 + (y - dy) ** 2 + 1;
+        const w = 1 / (d2 * d2);
+        r += dr * w;
+        g += dg * w;
+        b += db * w;
+        total += w;
+      }
+      const o = (j * width + i) * 4;
+      data[o] = r / total;
+      data[o + 1] = g / total;
+      data[o + 2] = b / total;
+      data[o + 3] = 255;
+    }
+  }
+  return { data, width, height };
+};
 
 const loadField = (src: string) =>
   new Promise<Field>((resolve, reject) => {
@@ -487,6 +591,7 @@ export default function FooterHeat({
     gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
     const uniform = (name: string) => gl.getUniformLocation(program, name);
     const texture = gl.createTexture();
+    const brandTexture = gl.createTexture();
     let field: Field | null = null;
     let frame = 0;
     let alive = true;
@@ -587,6 +692,7 @@ export default function FooterHeat({
       gl.uniform4fv(uniform("uMatC"), palette);
       gl.uniform4f(uniform("uSurface"), 0.04, 0, 0, 0);
       gl.uniform1i(uniform("uField"), 0);
+      gl.uniform1i(uniform("uBrand"), 1);
       gl.clearColor(0, 0, 0, 0);
       // Shade only the part of the canvas on screen (plus a margin for fast scrolls): the ring
       // block is taller than the viewport, and the rest was costing as much again per frame.
@@ -636,6 +742,25 @@ export default function FooterHeat({
           gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
           gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
           gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+          const brand = brandColors(result);
+          gl.activeTexture(gl.TEXTURE1);
+          gl.bindTexture(gl.TEXTURE_2D, brandTexture);
+          gl.texImage2D(
+            gl.TEXTURE_2D,
+            0,
+            gl.RGBA8,
+            brand.width,
+            brand.height,
+            0,
+            gl.RGBA,
+            gl.UNSIGNED_BYTE,
+            brand.data,
+          );
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+          gl.activeTexture(gl.TEXTURE0);
           field = result;
           start();
         })
@@ -668,6 +793,7 @@ export default function FooterHeat({
       near.disconnect();
       cancelAnimationFrame(frame);
       gl.deleteTexture(texture);
+      gl.deleteTexture(brandTexture);
       gl.deleteBuffer(buffer);
       gl.deleteProgram(program);
     };
