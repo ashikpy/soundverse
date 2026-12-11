@@ -483,6 +483,17 @@ const DOT_RADII = [
 const RING_BANDS = 3;
 const DOT_BANDS = DOT_RADII.map((r) => (r < 20 ? 0 : r < 29 ? 1 : 2));
 
+// Beat ripples: each beat sends a wave out from the mark's centre, lighting each dot as it
+// passes. Distance of each dot from the centre, in viewBox units.
+const DOT_DIST = BRAND_DOTS.map(([x, y]) =>
+  Math.hypot(x - BRAND_VIEW.w / 2, y - BRAND_VIEW.h / 2),
+);
+// How fast the wave travels (viewBox units per ms: centre to outer ring in about 0.45 s), how
+// wide its crest is, and where it has faded out.
+const RIPPLE_SPEED = 0.65;
+const RIPPLE_WIDTH = 55;
+const RIPPLE_END = 380;
+
 // A small RGBA texture over the same area as the field, each texel blending the nearest logo
 // dots' colours, so a dot shows its own colour and the glow between dots shades smoothly.
 const brandColors = (field: Field) => {
@@ -667,6 +678,7 @@ export default function FooterHeat({
     let party = 0;
     let partyTarget = 0;
     let onBeat = false;
+    let ripples: { start: number; strength: number }[] = [];
     // Pointer in CSS pixels relative to the canvas: current (x, y, z) and target (tx, ty, tz).
     const hover = { x: 0, y: 0, z: 0, tx: 0, ty: 0, tz: 0 };
     // The canvas sits behind the footer's content, so listen on its parent.
@@ -745,6 +757,21 @@ export default function FooterHeat({
       playMix += ((isRecordPlaying() ? 1 : 0) - playMix) * 0.06;
       const level = readRecordLevel();
       readRecordBands(bandLevels);
+      // A beat is the level rising past 0.6. On each one the colours step one place along the
+      // palette, eased over a few frames (between beats they drift slowly), and a ripple starts.
+      const beat = isRecordPlaying() && level > 0.6 && !onBeat;
+      onBeat = level > 0.6 ? true : level < 0.35 ? false : onBeat;
+      if (isRecordPlaying()) {
+        if (beat) {
+          partyTarget += 0.2;
+          if (!reduced) ripples.push({ start: now, strength: level });
+        }
+        partyTarget += 0.0008;
+      }
+      party += (partyTarget - party) * 0.25;
+      ripples = ripples.filter(
+        (r) => (now - r.start) * RIPPLE_SPEED < RIPPLE_END + RIPPLE_WIDTH,
+      );
       {
         const pad = Math.round(1000 * PAD);
         const markW = field.width - pad * 2;
@@ -754,18 +781,19 @@ export default function FooterHeat({
             (pad + (x / BRAND_VIEW.w) * markW - field!.width / 2) / fieldUnit;
           dotUniform[i * 3 + 1] =
             (pad + (y / BRAND_VIEW.h) * markH - field!.height / 2) / fieldUnit;
-          dotUniform[i * 3 + 2] = bandLevels[DOT_BANDS[i]];
+          // The ring's own band, or a passing ripple's crest, whichever is brighter. The
+          // ripple weakens as it spreads.
+          let wave = 0;
+          for (const r of ripples) {
+            const front = (now - r.start) * RIPPLE_SPEED;
+            const off = (DOT_DIST[i] - front) / RIPPLE_WIDTH;
+            const fade = 1 - 0.45 * Math.min(1, front / RIPPLE_END);
+            wave = Math.max(wave, r.strength * fade * Math.exp(-off * off));
+          }
+          dotUniform[i * 3 + 2] = Math.max(bandLevels[DOT_BANDS[i]], wave);
         });
       }
       gl.uniform3fv(uniform("uDots"), dotUniform);
-      // On each beat (the level rising past 0.6) the colours step one place along the palette,
-      // eased over a few frames; between beats they drift slowly.
-      if (isRecordPlaying()) {
-        if (level > 0.6 && !onBeat) partyTarget += 0.2;
-        partyTarget += 0.0008;
-      }
-      onBeat = level > 0.6 ? true : level < 0.35 ? false : onBeat;
-      party += (partyTarget - party) * 0.25;
       gl.uniform1f(uniform("uParty"), party);
       gl.uniform2f(uniform("uAudio"), reduced ? 0 : playMix, level);
       // Ease the hover toward the pointer, and in or out as it enters or leaves.
