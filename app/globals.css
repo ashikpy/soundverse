@@ -180,7 +180,12 @@ body {
 }
 
 .nav-line {
-  background: linear-gradient(90deg, transparent, rgba(254, 163, 6, 0.7) 50%, transparent);
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgba(254, 163, 6, 0.7) 50%,
+    transparent
+  );
   animation: nav-line 1.2s ease-out 0.1s both;
 }
 
@@ -188,7 +193,12 @@ body {
   content: "";
   position: absolute;
   inset: 0;
-  background: linear-gradient(180deg, transparent 25%, rgba(254, 163, 6, 0.55) 50%, transparent 75%);
+  background: linear-gradient(
+    180deg,
+    transparent 25%,
+    rgba(254, 163, 6, 0.55) 50%,
+    transparent 75%
+  );
   transform: translateY(-120%);
   animation: nav-sheen 0.8s cubic-bezier(0.45, 0, 0.2, 1) 1.3s both;
   pointer-events: none;
@@ -228,13 +238,26 @@ body {
   transform-origin: 50% 0%;
   animation:
     word-drop 0.6s var(--d, 0s) both,
-    word-glint 1.1s cubic-bezier(0.45, 0, 0.2, 1) calc(var(--d, 0s) + 0.85s) both;
+    word-glint 1.1s cubic-bezier(0.45, 0, 0.2, 1) calc(var(--d, 0s) + 0.85s)
+      both;
 }
 
 /* Subtitle: a soft-edged wash uncovers it from the top down. */
 .enter-wash {
-  -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 40%, transparent 60%, transparent 100%);
-  mask-image: linear-gradient(to bottom, #000 0%, #000 40%, transparent 60%, transparent 100%);
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    #000 0%,
+    #000 40%,
+    transparent 60%,
+    transparent 100%
+  );
+  mask-image: linear-gradient(
+    to bottom,
+    #000 0%,
+    #000 40%,
+    transparent 60%,
+    transparent 100%
+  );
   -webkit-mask-size: 100% 300%;
   mask-size: 100% 300%;
   -webkit-mask-repeat: no-repeat;
@@ -252,7 +275,14 @@ body {
   inset-inline: 0;
   top: 0;
   height: 2px;
-  background: linear-gradient(90deg, transparent, #fea306 20%, #fff3d6 50%, #fea306 80%, transparent);
+  background: linear-gradient(
+    90deg,
+    transparent,
+    #fea306 20%,
+    #fff3d6 50%,
+    #fea306 80%,
+    transparent
+  );
   box-shadow: 0 0 18px 2px rgba(254, 163, 6, 0.6);
   pointer-events: none;
   animation: scan 0.6s cubic-bezier(0.65, 0, 0.25, 1) var(--d, 0s) both;
@@ -484,8 +514,17 @@ body {
   inset: -19% -13%;
   background-image:
     url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='1' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 1.6 -0.3'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"),
-    radial-gradient(closest-side, #fea306 0%, #e08a06 50%, #b85c06 66%, #4a1f02 84%, transparent 100%);
-  background-size: 160px 160px, 100% 100%;
+    radial-gradient(
+      closest-side,
+      #fea306 0%,
+      #e08a06 50%,
+      #b85c06 66%,
+      #4a1f02 84%,
+      transparent 100%
+    );
+  background-size:
+    160px 160px,
+    100% 100%;
   background-blend-mode: soft-light, normal;
   mask-image: radial-gradient(closest-side, #000 60%, transparent 100%);
   opacity: 0.6;
@@ -521,7 +560,12 @@ body {
   justify-content: center;
   border-radius: 999px;
   color: var(--glyph);
-  background: radial-gradient(130% 120% at 32% 22%, var(--hi) 0%, var(--mid) 48%, var(--lo) 100%);
+  background: radial-gradient(
+    130% 120% at 32% 22%,
+    var(--hi) 0%,
+    var(--mid) 48%,
+    var(--lo) 100%
+  );
   box-shadow:
     inset 0 0 0 1.5px rgb(0 0 0 / 0.4),
     inset 0 2px 3px rgb(255 255 255 / 0.3),
@@ -575,7 +619,11 @@ body {
 }
 
 .cell-hatch {
-  background-image: repeating-linear-gradient(-45deg, #2a2a2a 0 1px, transparent 1px 8px);
+  background-image: repeating-linear-gradient(
+    -45deg,
+    #2a2a2a 0 1px,
+    transparent 1px 8px
+  );
 }
 
 .made-stage .sv-tile {
@@ -802,5 +850,21 @@ body {
 @media (prefers-reduced-motion: reduce) {
   .record-spin {
     animation: none;
+  }
+}
+
+/* Phones get MobileGate instead of the desktop demo: narrow screens, and touch screens turned on
+   their side. display:none also stops the shaders, which pause when not intersecting. */
+.mobile-gate {
+  display: none;
+}
+
+@media (max-width: 767px), (pointer: coarse) and (max-height: 500px) {
+  .mobile-gate {
+    display: flex;
+  }
+
+  .desktop-only {
+    display: none;
   }
 }
