@@ -470,19 +470,18 @@ const BRAND_DOTS: [number, number, string][] = [
 ];
 const BRAND_VIEW = { w: 538, h: 553 };
 
-// Each dot's frequency band: ranked by distance from the mark's centre, so the middle dots
-// take the bass and the outer ring the highs.
-const DOT_BANDS = (() => {
-  const cx = BRAND_VIEW.w / 2;
-  const cy = BRAND_VIEW.h / 2;
-  const order = BRAND_DOTS.map(([x, y], index) => ({
-    index,
-    r: Math.hypot(x - cx, y - cy),
-  })).sort((a, b) => a.r - b.r);
-  const bands = new Array<number>(BRAND_DOTS.length);
-  order.forEach(({ index }, rank) => (bands[index] = rank));
-  return bands;
-})();
+// The mark is three rings of dots: small ones round the centre, medium ones, and large ones
+// outside. Each ring is one frequency band and lights as a whole: the inner ring the bass, the
+// middle ring the mids and vocals, the outer ring the highs. Radii are from the colour logo,
+// in BRAND_DOTS order.
+const DOT_RADII = [
+  33.1, 33.2, 24.0, 33.2, 23.8, 24.2, 23.9, 33.2, 24.2, 33.4, 33.4, 33.5, 23.3,
+  15.4, 15.3, 15.1, 15.0, 15.1, 15.2, 14.9, 23.5, 33.8, 33.6, 33.5, 23.6, 23.9,
+  15.6, 24.4, 15.5, 15.0, 15.3, 15.1, 15.1, 15.3, 24.1, 15.3, 24.0, 23.7, 33.5,
+  33.6, 33.3, 24.4, 33.4, 24.5, 33.4, 33.5,
+];
+const RING_BANDS = 3;
+const DOT_BANDS = DOT_RADII.map((r) => (r < 20 ? 0 : r < 29 ? 1 : 2));
 
 // A small RGBA texture over the same area as the field, each texel blending the nearest logo
 // dots' colours, so a dot shows its own colour and the glow between dots shades smoothly.
@@ -663,7 +662,7 @@ export default function FooterHeat({
     let introStart: number | null = null;
     let grainFrame = 0;
     let playMix = 0;
-    const bandLevels = new Float32Array(BRAND_DOTS.length);
+    const bandLevels = new Float32Array(RING_BANDS);
     const dotUniform = new Float32Array(BRAND_DOTS.length * 3);
     let party = 0;
     let partyTarget = 0;
