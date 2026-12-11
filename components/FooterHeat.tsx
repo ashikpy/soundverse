@@ -31,6 +31,24 @@ uniform sampler2D uField;
 // The original logo's colour for each point of the field (amber at the top, through coral and
 // pink, to purple and blue at the bottom); shown while the record plays.
 uniform sampler2D uBrand;
+// Party lights: how far the colours have moved round the palette; steps on each beat.
+uniform float uParty;
+
+// The logo's colours as a loop: amber, coral, pink, purple, blue, and back to amber.
+vec3 partyColor(float t) {
+  vec3 c0 = vec3(0.996, 0.639, 0.024);
+  vec3 c1 = vec3(0.996, 0.322, 0.353);
+  vec3 c2 = vec3(0.996, 0.247, 0.780);
+  vec3 c3 = vec3(0.631, 0.357, 0.992);
+  vec3 c4 = vec3(0.212, 0.478, 0.996);
+  float x = fract(t) * 5.0;
+  float f = smoothstep(0.0, 1.0, fract(x));
+  if (x < 1.0) return mix(c0, c1, f);
+  if (x < 2.0) return mix(c1, c2, f);
+  if (x < 3.0) return mix(c2, c3, f);
+  if (x < 4.0) return mix(c3, c4, f);
+  return mix(c4, c0, f);
+}
 // The mark's diameter as a share of the canvas width (can be over 1: the mark overflows).
 uniform float uMark;
 // Entrance progress, 0 to 1: the dots grow in as a ripple from the centre outwards.
@@ -294,9 +312,10 @@ void main() {
   // While playing, each dot takes its colour from the original logo, keeping the material's
   // shading: the heat colour's brightness scales the brand colour.
   vec3 heat = clamp(m.rgb, 0.0, 1.0);
-  vec3 brand = texture(uBrand, p * uFieldScale + 0.5).rgb;
-  // Lift each colour to full strength, so pink and blue glow as brightly as the amber.
-  brand /= max(max(brand.r, brand.g), max(brand.b, 0.001));
+  // Party lights: every dot shows its own colour from the logo's palette, and the whole set
+  // moves along the palette on each beat.
+  float slot = texture(uBrand, p * uFieldScale + 0.5).a;
+  vec3 brand = partyColor(slot + uParty);
   float shade = dot(heat, vec3(0.2126, 0.7152, 0.0722)) / 0.55;
   heat = mix(heat, clamp(brand * shade, 0.0, 1.0), uAudio.x);
   // Dots near the pointer warm toward cream.
@@ -435,9 +454,12 @@ const brandColors = (field: Field) => {
   const markH = field.height - pad * 2;
   const width = 128;
   const height = Math.round((width * field.height) / field.width);
-  const dots = BRAND_DOTS.map(([x, y, hex]) => {
+  // Each dot also gets its own place on the party palette, spread by the golden ratio so
+  // neighbouring dots land on different colours.
+  const dots = BRAND_DOTS.map(([x, y, hex], index) => {
     const n = parseInt(hex.slice(1), 16);
-    return [x, y, (n >> 16) & 255, (n >> 8) & 255, n & 255];
+    const slot = ((index * 0.618034) % 1) * 255;
+    return [x, y, (n >> 16) & 255, (n >> 8) & 255, n & 255, slot];
   });
   const data = new Uint8Array(width * height * 4);
   for (let j = 0; j < height; j++) {
@@ -450,19 +472,21 @@ const brandColors = (field: Field) => {
       let g = 0;
       let b = 0;
       let total = 0;
-      for (const [dx, dy, dr, dg, db] of dots) {
+      let slot = 0;
+      for (const [dx, dy, dr, dg, db, ds] of dots) {
         const d2 = (x - dx) ** 2 + (y - dy) ** 2 + 1;
         const w = 1 / (d2 * d2);
         r += dr * w;
         g += dg * w;
         b += db * w;
+        slot += ds * w;
         total += w;
       }
       const o = (j * width + i) * 4;
       data[o] = r / total;
       data[o + 1] = g / total;
       data[o + 2] = b / total;
-      data[o + 3] = 255;
+      data[o + 3] = slot / total;
     }
   }
   return { data, width, height };
@@ -601,6 +625,9 @@ export default function FooterHeat({
     let introStart: number | null = null;
     let grainFrame = 0;
     let playMix = 0;
+    let party = 0;
+    let partyTarget = 0;
+    let onBeat = false;
     // Pointer in CSS pixels relative to the canvas: current (x, y, z) and target (tx, ty, tz).
     const hover = { x: 0, y: 0, z: 0, tx: 0, ty: 0, tz: 0 };
     // The canvas sits behind the footer's content, so listen on its parent.
@@ -677,7 +704,17 @@ export default function FooterHeat({
       gl.uniform1f(uniform("uSeed"), ++grainFrame);
       // Fade the song reaction in and out over about half a second, so play and pause do not snap.
       playMix += ((isRecordPlaying() ? 1 : 0) - playMix) * 0.06;
-      gl.uniform2f(uniform("uAudio"), reduced ? 0 : playMix, readRecordLevel());
+      const level = readRecordLevel();
+      // On each beat (the level rising past 0.6) the colours step one place along the palette,
+      // eased over a few frames; between beats they drift slowly.
+      if (isRecordPlaying()) {
+        if (level > 0.6 && !onBeat) partyTarget += 0.2;
+        partyTarget += 0.0008;
+      }
+      onBeat = level > 0.6 ? true : level < 0.35 ? false : onBeat;
+      party += (partyTarget - party) * 0.25;
+      gl.uniform1f(uniform("uParty"), party);
+      gl.uniform2f(uniform("uAudio"), reduced ? 0 : playMix, level);
       // Ease the hover toward the pointer, and in or out as it enters or leaves.
       hover.x += (hover.tx - hover.x) * 0.2;
       hover.y += (hover.ty - hover.y) * 0.2;
