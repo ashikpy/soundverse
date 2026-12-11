@@ -65,7 +65,11 @@ export default function RecordPlayer({
         analyser.fftSize = 1024;
         analyser.smoothingTimeConstant = 0.3;
         context.createMediaElementSource(audio).connect(analyser);
-        analyser.connect(context.destination);
+        // Play at half volume. The gain sits after the analyser, so the ring still reads the
+        // song at full level.
+        const volume = context.createGain();
+        volume.gain.value = 0.5;
+        analyser.connect(volume).connect(context.destination);
         contextRef.current = context;
         setRecordAnalyser(analyser);
       } catch {

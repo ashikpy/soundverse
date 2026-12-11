@@ -111,9 +111,30 @@ float hoverAt(vec2 q) {
   return uCursor.z * exp(-dot(v, v) / (HOVER_R * HOVER_R));
 }
 
+// Ring spin: each of the mark's three rings turns on its own while the record plays: the
+// inner, middle and outer rings' angles in radians. The field holds one distance field per ring
+// (r, g, b), so each ring is read through its own rotation and nothing tears between them.
+uniform vec3 uRingSpin;
+
+vec2 turn(vec2 q, float angle) {
+  float c = cos(angle);
+  float s = sin(angle);
+  return mat2(c, s, -s, c) * q;
+}
+
+// Distance to the nearest dot of each ring, each ring turned by its angle.
+vec3 ringDistances(vec2 q) {
+  return vec3(
+    texture(uField, turn(q, uRingSpin.x) * uFieldScale + 0.5).r,
+    texture(uField, turn(q, uRingSpin.y) * uFieldScale + 0.5).g,
+    texture(uField, turn(q, uRingSpin.z) * uFieldScale + 0.5).b
+  );
+}
+
 float shapeAt(vec2 q) {
   // Dots near the pointer swell a little, read through every field lookup so glow follows.
-  return texture(uField, q * uFieldScale + 0.5).r + introErode(q) - 0.006 * hoverAt(q);
+  vec3 rd = ringDistances(q);
+  return min(rd.x, min(rd.y, rd.z)) + introErode(q) - 0.006 * hoverAt(q);
 }
 
 const float m_box = 1.6;
@@ -314,7 +335,10 @@ void main() {
   vec3 heat = clamp(m.rgb, 0.0, 1.0);
   // Party lights: every dot shows its own colour from the logo's palette, and the whole set
   // moves along the palette on each beat.
-  float slot = texture(uBrand, p * uFieldScale + 0.5).a;
+  // Read each dot's colour slot through the rotation of the ring it belongs to (the nearest).
+  vec3 rd = ringDistances(p);
+  float ringAngle = rd.x <= min(rd.y, rd.z) ? uRingSpin.x : rd.y <= rd.z ? uRingSpin.y : uRingSpin.z;
+  float slot = texture(uBrand, turn(p, ringAngle) * uFieldScale + 0.5).a;
   vec3 brand = partyColor(slot + uParty);
   float shade = dot(heat, vec3(0.2126, 0.7152, 0.0722)) / 0.55;
   heat = mix(heat, clamp(brand * shade, 0.0, 1.0), uAudio.x);
@@ -446,6 +470,17 @@ const BRAND_DOTS: [number, number, string][] = [
 ];
 const BRAND_VIEW = { w: 538, h: 553 };
 
+// Each dot's radius in the colour logo, in BRAND_DOTS order. The mark is three rings of dots:
+// small ones round the centre, medium ones, and large ones outside.
+const DOT_RADII = [
+  33.1, 33.2, 24.0, 33.2, 23.8, 24.2, 23.9, 33.2, 24.2, 33.4, 33.4, 33.5, 23.3,
+  15.4, 15.3, 15.1, 15.0, 15.1, 15.2, 14.9, 23.5, 33.8, 33.6, 33.5, 23.6, 23.9,
+  15.6, 24.4, 15.5, 15.0, 15.3, 15.1, 15.1, 15.3, 24.1, 15.3, 24.0, 23.7, 33.5,
+  33.6, 33.3, 24.4, 33.4, 24.5, 33.4, 33.5,
+];
+// Which ring each dot is in: 0 inner, 1 middle, 2 outer.
+const DOT_RING = DOT_RADII.map((r) => (r < 20 ? 0 : r < 29 ? 1 : 2));
+
 // A small RGBA texture over the same area as the field, each texel blending the nearest logo
 // dots' colours, so a dot shows its own colour and the glow between dots shades smoothly.
 const brandColors = (field: Field) => {
@@ -510,22 +545,40 @@ const loadField = (src: string) =>
       canvas.height = height;
       const context = canvas.getContext("2d", { willReadFrequently: true });
       if (!context) return reject(new Error("no 2d context"));
-      context.drawImage(image, pad, pad, markW, markH);
-      const pixels = context.getImageData(0, 0, width, height).data;
-      const outer = new Float64Array(width * height);
-      const inner = new Float64Array(width * height);
-      for (let i = 0; i < width * height; i++) {
-        const a = pixels[i * 4 + 3] / 255;
-        const edge = 0.5 - a;
-        outer[i] = a >= 1 ? 0 : a <= 0 ? 1e20 : edge > 0 ? edge * edge : 0;
-        inner[i] = a <= 0 ? 0 : a >= 1 ? 1e20 : edge < 0 ? edge * edge : 0;
-      }
-      distances(outer, width, height);
-      distances(inner, width, height);
       const unit = Math.min(width, height) / 2;
-      const data = new Float32Array(width * height);
-      for (let i = 0; i < data.length; i++)
-        data[i] = (Math.sqrt(outer[i]) - Math.sqrt(inner[i])) / unit;
+      // One distance field per ring of the mark (inner, middle, outer: r, g, b), so the shader
+      // can turn each ring on its own. Each is the mark cut down to that ring's dots.
+      const data = new Float32Array(width * height * 4);
+      for (let ring = 0; ring < 3; ring++) {
+        context.globalCompositeOperation = "source-over";
+        context.clearRect(0, 0, width, height);
+        context.drawImage(image, pad, pad, markW, markH);
+        context.globalCompositeOperation = "destination-in";
+        context.beginPath();
+        BRAND_DOTS.forEach(([x, y], i) => {
+          if (DOT_RING[i] !== ring) return;
+          const cx = pad + (x / BRAND_VIEW.w) * markW;
+          const cy = pad + (y / BRAND_VIEW.h) * markH;
+          const r = (DOT_RADII[i] / BRAND_VIEW.w) * markW + 3;
+          context.moveTo(cx + r, cy);
+          context.arc(cx, cy, r, 0, Math.PI * 2);
+        });
+        context.fill();
+        const pixels = context.getImageData(0, 0, width, height).data;
+        const outer = new Float64Array(width * height);
+        const inner = new Float64Array(width * height);
+        for (let i = 0; i < width * height; i++) {
+          const a = pixels[i * 4 + 3] / 255;
+          const edge = 0.5 - a;
+          outer[i] = a >= 1 ? 0 : a <= 0 ? 1e20 : edge > 0 ? edge * edge : 0;
+          inner[i] = a <= 0 ? 0 : a >= 1 ? 1e20 : edge < 0 ? edge * edge : 0;
+        }
+        distances(outer, width, height);
+        distances(inner, width, height);
+        for (let i = 0; i < width * height; i++)
+          data[i * 4 + ring] =
+            (Math.sqrt(outer[i]) - Math.sqrt(inner[i])) / unit;
+      }
       resolve({ data, width, height });
     };
     image.onerror = reject;
@@ -626,6 +679,8 @@ export default function FooterHeat({
     let grainFrame = 0;
     let playMix = 0;
     let party = 0;
+    // Each ring's angle (inner, middle, outer), in radians.
+    const ringSpin = [0, 0, 0];
     let partyTarget = 0;
     let onBeat = false;
     // Pointer in CSS pixels relative to the canvas: current (x, y, z) and target (tx, ty, tz).
@@ -713,6 +768,18 @@ export default function FooterHeat({
       }
       onBeat = level > 0.6 ? true : level < 0.35 ? false : onBeat;
       party += (partyTarget - party) * 0.25;
+      // While playing the inner ring turns one way, the middle the other, the outer slowly; the
+      // speed eases in and out with the music. Paused, each ring settles back upright.
+      const RING_SPEED = [0.006, -0.0045, 0.002];
+      for (let k = 0; k < 3; k++) {
+        if (reduced) ringSpin[k] = 0;
+        else if (isRecordPlaying()) ringSpin[k] += RING_SPEED[k] * playMix;
+        else {
+          const home = Math.round(ringSpin[k] / (Math.PI * 2)) * Math.PI * 2;
+          ringSpin[k] += (home - ringSpin[k]) * 0.04;
+        }
+      }
+      gl.uniform3f(uniform("uRingSpin"), ringSpin[0], ringSpin[1], ringSpin[2]);
       gl.uniform1f(uniform("uParty"), party);
       gl.uniform2f(uniform("uAudio"), reduced ? 0 : playMix, level);
       // Ease the hover toward the pointer, and in or out as it enters or leaves.
@@ -767,11 +834,11 @@ export default function FooterHeat({
           gl.texImage2D(
             gl.TEXTURE_2D,
             0,
-            gl.R16F,
+            gl.RGBA16F,
             result.width,
             result.height,
             0,
-            gl.RED,
+            gl.RGBA,
             gl.FLOAT,
             result.data,
           );
