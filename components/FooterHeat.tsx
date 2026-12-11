@@ -8,11 +8,7 @@
  * at any size, unlike Paper's own Heatmap, which rasterises the image to 1000px first.
  */
 
-import {
-  isRecordPlaying,
-  readRecordBands,
-  readRecordLevel,
-} from "@/lib/recordSignal";
+import { isRecordPlaying, readRecordFrame } from "@/lib/recordSignal";
 import { useEffect, useRef, type CSSProperties } from "react";
 
 // The hero shader's amber ramp (HeroWaves), stopping at the accent: the lighter cream steps
@@ -72,7 +68,10 @@ float dotEnergy(vec2 q) {
   float total = 0.0;
   for (int i = 0; i < 46; i++) {
     vec2 v = q - uDots[i].xy;
-    float w = exp(-dot(v, v) / 0.0016);
+    float d2 = dot(v, v);
+    // Past this a dot's weight is under 1e-8: skip its exp, which most dots are for any pixel.
+    if (d2 > 0.03) continue;
+    float w = exp(-d2 / 0.0016);
     sum += uDots[i].z * w;
     total += w;
   }
@@ -132,9 +131,15 @@ float hoverAt(vec2 q) {
   return uCursor.z * exp(-dot(v, v) / (HOVER_R * HOVER_R));
 }
 
+// Visualiser: x is the kick's flash (1 on a kick, then decaying), y the mark's spin in radians.
+uniform vec2 uKick;
+// How much the dots under this pixel swell (field units, negative shrinks), set in main() from
+// the music before the field is read, so the material's glow and edges follow the size.
+float g_swell = 0.0;
+
 float shapeAt(vec2 q) {
   // Dots near the pointer swell a little, read through every field lookup so glow follows.
-  return texture(uField, q * uFieldScale + 0.5).r + introErode(q) - 0.006 * hoverAt(q);
+  return texture(uField, q * uFieldScale + 0.5).r + introErode(q) - 0.006 * hoverAt(q) - g_swell;
 }
 
 const float m_box = 1.6;
@@ -291,12 +296,26 @@ const float GRAIN = 0.25;
 void main() {
   // The field is the mark plus a 0.3 margin on each side (1.6x its size), so the mark spans
   // 2 / 1.6 = 1.25 units; size a unit so that span is uMark of the canvas width.
-  float unit = uResolution.x * uMark / 1.25;
+  // While playing, the whole mark punches in a little on each kick and turns slowly.
+  float unit = uResolution.x * uMark / 1.25 * (1.0 + 0.045 * uKick.x * uAudio.x);
   vec2 frag = vec2(gl_FragCoord.x, uResolution.y - gl_FragCoord.y);
-  vec2 p = (frag - uResolution * 0.5) / unit;
-  g_cursor = (uCursor.xy - uResolution * 0.5) / unit;
+  float cs = cos(uKick.y);
+  float sn = sin(uKick.y);
+  mat2 spin = mat2(cs, -sn, sn, cs);
+  vec2 p = spin * ((frag - uResolution * 0.5) / unit);
+  g_cursor = spin * ((uCursor.xy - uResolution * 0.5) / unit);
   float px = 1.0 / unit;
+  // Far from every dot even the largest swell shows nothing: skip the music lookup there.
   float d = shapeAt(p);
+  if (d >= MATERIAL_REACH + 0.03) {
+    outColor = vec4(0.0);
+    return;
+  }
+  // Each dot follows its ring's band (inner bass, middle mids, outer highs) and the ripples
+  // passing through it: loud dots swell, quiet ones shrink.
+  float energy = dotEnergy(p);
+  g_swell = uAudio.x * (energy - 0.4) * 0.028;
+  d = shapeAt(p);
   float aa = clamp(length(vec2(dFdx(d), dFdy(d))), px * 0.5, px * 1.5);
   Surface s;
   s.p = p;
@@ -327,12 +346,11 @@ void main() {
   a = clamp(a + jitter * 4.0 * a * (1.0 - a) * 0.9, 0.0, 1.0);
   // Grain only where the dots are, so the black around them stays clean, as in the hero.
   float speck = (g_speckle(gl_FragCoord.xy, uSeed) - 0.5) * GRAIN;
-  // While the record plays, the dots' opacity follows the beat: nearly gone between hits, full
-  // on a strong one. Paused, they stay as they were.
-  // Each dot follows its own frequency band, so different dots light for the kick, the vocal
-  // and the hi-hats.
-  float energy = dotEnergy(p);
-  a *= mix(1.0, 0.06 + 0.94 * energy, uAudio.x);
+  // While the record plays, each dot's opacity follows its energy, and a kick flashes the
+  // whole mark brighter. Paused, they stay as they were.
+  float flash = uKick.x * uAudio.x;
+  a *= mix(1.0, 0.12 + 0.88 * energy, uAudio.x);
+  a = min(1.0, a * (1.0 + 0.5 * flash));
   // While playing, each dot takes its colour from the original logo, keeping the material's
   // shading: the heat colour's brightness scales the brand colour.
   vec3 heat = clamp(m.rgb, 0.0, 1.0);
@@ -344,6 +362,7 @@ void main() {
   heat = mix(heat, clamp(brand * shade, 0.0, 1.0), uAudio.x);
   // Dots near the pointer warm toward cream.
   vec3 lit = mix(heat, vec3(1.0, 0.88, 0.62), 0.45 * hoverAt(p));
+  lit = mix(lit, vec3(1.0), 0.25 * flash);
   vec3 col = (lit + speck) * a;
   outColor = vec4(clamp(col, 0.0, a), a);
 }
@@ -480,7 +499,6 @@ const DOT_RADII = [
   15.6, 24.4, 15.5, 15.0, 15.3, 15.1, 15.1, 15.3, 24.1, 15.3, 24.0, 23.7, 33.5,
   33.6, 33.3, 24.4, 33.4, 24.5, 33.4, 33.5,
 ];
-const RING_BANDS = 3;
 const DOT_BANDS = DOT_RADII.map((r) => (r < 20 ? 0 : r < 29 ? 1 : 2));
 
 // Beat ripples: each beat sends a wave out from the mark's centre, lighting each dot as it
@@ -673,11 +691,12 @@ export default function FooterHeat({
     let introStart: number | null = null;
     let grainFrame = 0;
     let playMix = 0;
-    const bandLevels = new Float32Array(RING_BANDS);
     const dotUniform = new Float32Array(BRAND_DOTS.length * 3);
     let party = 0;
+    let kick = 0;
+    let spin = 0;
+    let spinTarget = 0;
     let partyTarget = 0;
-    let onBeat = false;
     let ripples: { start: number; strength: number }[] = [];
     // Pointer in CSS pixels relative to the canvas: current (x, y, z) and target (tx, ty, tz).
     const hover = { x: 0, y: 0, z: 0, tx: 0, ty: 0, tz: 0 };
@@ -755,20 +774,28 @@ export default function FooterHeat({
       gl.uniform1f(uniform("uSeed"), ++grainFrame);
       // Fade the song reaction in and out over about half a second, so play and pause do not snap.
       playMix += ((isRecordPlaying() ? 1 : 0) - playMix) * 0.06;
-      const level = readRecordLevel();
-      readRecordBands(bandLevels);
-      // A beat is the level rising past 0.6. On each one the colours step one place along the
-      // palette, eased over a few frames (between beats they drift slowly), and a ripple starts.
-      const beat = isRecordPlaying() && level > 0.6 && !onBeat;
-      onBeat = level > 0.6 ? true : level < 0.35 ? false : onBeat;
+      // The song as heard: three ring levels and any kick, delayed to match the speakers.
+      const { bands: bandLevels, beat } = readRecordFrame(now);
+      // On each kick the colours glide one place along the palette and a ripple starts from
+      // the centre; between kicks the colours drift very slowly.
       if (isRecordPlaying()) {
-        if (beat) {
+        if (beat > 0) {
           partyTarget += 0.2;
-          if (!reduced) ripples.push({ start: now, strength: level });
+          if (!reduced)
+            ripples.push({ start: now, strength: 0.6 + 0.4 * beat });
         }
-        partyTarget += 0.0008;
+        partyTarget += 0.0003;
       }
-      party += (partyTarget - party) * 0.25;
+      party += (partyTarget - party) * 0.08;
+      // Kick flash and zoom: full on a kick, gone in about a quarter of a second. The mark
+      // turns slowly while playing and is nudged round a little on each kick.
+      kick = reduced ? 0 : Math.max(kick * 0.86, beat);
+      if (!reduced) spinTarget += playMix * 0.0025 + beat * 0.05;
+      // Paused, it settles back upright (the nearest whole turn).
+      if (!isRecordPlaying())
+        spinTarget = Math.round(spinTarget / (Math.PI * 2)) * Math.PI * 2;
+      spin += (spinTarget - spin) * 0.12;
+      gl.uniform2f(uniform("uKick"), kick, spin);
       ripples = ripples.filter(
         (r) => (now - r.start) * RIPPLE_SPEED < RIPPLE_END + RIPPLE_WIDTH,
       );
@@ -795,7 +822,7 @@ export default function FooterHeat({
       }
       gl.uniform3fv(uniform("uDots"), dotUniform);
       gl.uniform1f(uniform("uParty"), party);
-      gl.uniform2f(uniform("uAudio"), reduced ? 0 : playMix, level);
+      gl.uniform2f(uniform("uAudio"), reduced ? 0 : playMix, bandLevels[0]);
       // Ease the hover toward the pointer, and in or out as it enters or leaves.
       hover.x += (hover.tx - hover.x) * 0.2;
       hover.y += (hover.ty - hover.y) * 0.2;

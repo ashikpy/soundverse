@@ -1,14 +1,10 @@
-// The footer record's loudness, shared with the ring shader behind it.
-// RecordPlayer connects its <audio> to an analyser on first play; FooterHeat reads the level
-// each frame and fades the dots with it.
+// The footer record's sound, shared with the ring shader behind it.
+// RecordPlayer connects its <audio> to an analyser on first play; FooterHeat reads one frame
+// of analysis per animation frame: three band levels for the ring's three rings, and the kicks.
 
 let analyser: AnalyserNode | null = null;
 let bins: Uint8Array<ArrayBuffer> | null = null;
 let playing = false;
-let level = 0;
-// Loudest recent reading, decaying slowly, and a running average of the song's energy.
-let peak = 0.2;
-let average = 0;
 
 export function setRecordAnalyser(node: AnalyserNode) {
   analyser = node;
@@ -23,74 +19,93 @@ export function isRecordPlaying() {
   return playing;
 }
 
+// Bin ranges (at 1024-point FFT, about 47 Hz a bin) for the three rings: bass (kick and bass,
+// ~47-330 Hz), mids (vocals and snare body, ~380 Hz-2.8 kHz), highs (hats and air, ~3-12 kHz).
+const BANDS: [number, number][] = [
+  [1, 7],
+  [8, 60],
+  [64, 256],
+];
+// How fast each band's light rises and falls per frame. The highs fall slowest, so hats
+// shimmer instead of flickering.
+const ATTACK = [0.55, 0.4, 0.3];
+const RELEASE = [0.09, 0.07, 0.05];
+// At most one kick in this long (150 BPM), so off-beat bass notes between kicks are skipped.
+const MIN_BEAT_GAP = 400;
+
+export type RecordFrame = {
+  /** Each ring's level, 0 to 1: bass, mids, highs. */
+  bands: [number, number, number];
+  /** Strength of a kick that landed since the last frame, 0 to 1; 0 if none. */
+  beat: number;
+};
+
+type Sample = { t: number; bands: [number, number, number]; beat: number };
+
+const peak = [0.3, 0.2, 0.1];
+const average = [0, 0, 0];
+const level = [0, 0, 0];
+let previousBass = 0;
+let fluxAverage = 0.01;
+let lastBeat = -Infinity;
+const history: Sample[] = [];
+
 /**
- * How hard the song is hitting right now, 0 to 1: near 0 between beats, 1 on a strong kick.
- * Measured against the song's own recent average, so it follows the beat, not overall volume.
- * Snaps up on a hit, falls back quickly. 0 when paused.
+ * Analyse the song now, and return what was analysed `latency` ago: the speakers play sound
+ * later than the analyser hears it (by tens of ms, or 150 ms and more on Bluetooth), so the
+ * ring is delayed by the same amount to land on the beat you hear.
  */
-export function readRecordLevel(): number {
-  let target = 0;
+export function readRecordFrame(now: number): RecordFrame {
+  const sample: Sample = { t: now, bands: [0, 0, 0], beat: 0 };
   if (playing && analyser && bins) {
     analyser.getByteFrequencyData(bins);
-    // Bass (about 40 to 350 Hz: kick and bass) weighted over low mids (350 Hz to 1.7 kHz).
-    let bass = 0;
-    for (let i = 1; i <= 8; i++) bass += bins[i];
-    let mid = 0;
-    for (let i = 9; i <= 40; i++) mid += bins[i];
-    const energy = (0.7 * bass) / (8 * 255) + (0.3 * mid) / (32 * 255);
-    average += (energy - average) * 0.04;
-    peak = Math.max(energy, peak * 0.995);
-    const floor = average * 0.85;
-    const range = Math.max(peak - floor, 0.02);
-    const hit = Math.min(1, Math.max(0, (energy - floor) / range));
-    // Square it, so only real hits light the dots fully.
-    target = hit * hit;
-  }
-  level += (target - level) * (target > level ? 0.65 : 0.2);
-  return level;
-}
-
-// Per-band state for readRecordBands: each band's running average, recent peak and output.
-let bandAverage: Float32Array | null = null;
-let bandPeak: Float32Array | null = null;
-let bandLevel: Float32Array | null = null;
-
-/**
- * The song split into `out.length` bands, log-spaced from about 90 Hz (band 0) to about 14 kHz
- * (the last), each 0 to 1. Like readRecordLevel, every band is measured against its own recent
- * average and peak, so quiet highs light up as readily as the bass. All fall to 0 when paused.
- */
-export function readRecordBands(out: Float32Array) {
-  const count = out.length;
-  if (!bandLevel || bandLevel.length !== count) {
-    bandAverage = new Float32Array(count);
-    bandPeak = new Float32Array(count).fill(0.15);
-    bandLevel = new Float32Array(count);
-  }
-  const live = playing && analyser && bins;
-  if (live) analyser!.getByteFrequencyData(bins!);
-  const top = bins ? Math.min(300, bins.length - 1) : 300;
-  for (let k = 0; k < count; k++) {
-    let target = 0;
-    if (live) {
-      // Edges from bin 2 (about 90 Hz) up, so the lowest bands are not all the same bin.
-      const from = Math.floor(2 * Math.pow(top / 2, k / count));
-      const to = Math.max(
-        from,
-        Math.floor(2 * Math.pow(top / 2, (k + 1) / count)) - 1,
-      );
+    const energy = BANDS.map(([from, to]) => {
       let sum = 0;
       for (let i = from; i <= to; i++) sum += bins![i];
-      const energy = sum / ((to - from + 1) * 255);
-      bandAverage![k] += (energy - bandAverage![k]) * 0.05;
-      bandPeak![k] = Math.max(energy, bandPeak![k] * 0.993);
-      const floor = bandAverage![k] * 0.8;
-      const range = Math.max(bandPeak![k] - floor, 0.03);
-      const hit = Math.min(1, Math.max(0, (energy - floor) / range));
-      target = hit * hit;
+      return sum / ((to - from + 1) * 255);
+    });
+    for (let k = 0; k < 3; k++) {
+      // Measured between the band's running average (the song's bed: the ring rests there)
+      // and its recent peak (full light), so a dense, loud mix still has room to move.
+      average[k] += (energy[k] - average[k]) * 0.02;
+      peak[k] = Math.max(energy[k], peak[k] * 0.995, average[k] + 0.02);
+      const shaped = Math.min(
+        1,
+        Math.max(0, (energy[k] - average[k]) / (peak[k] - average[k])),
+      );
+      level[k] +=
+        (shaped - level[k]) * (shaped > level[k] ? ATTACK[k] : RELEASE[k]);
+      sample.bands[k] = level[k];
     }
-    const level = bandLevel![k];
-    bandLevel![k] = level + (target - level) * (target > level ? 0.6 : 0.18);
-    out[k] = bandLevel![k];
+    // A kick is a sudden rise in bass well above its usual rises.
+    const flux = Math.max(0, energy[0] - previousBass);
+    previousBass = energy[0];
+    fluxAverage += (flux - fluxAverage) * 0.03;
+    if (flux > fluxAverage * 3 + 0.02 && now - lastBeat > MIN_BEAT_GAP) {
+      lastBeat = now;
+      sample.beat = Math.min(1, flux / (fluxAverage * 5 + 0.03));
+    }
+  } else {
+    for (let k = 0; k < 3; k++) {
+      level[k] *= 0.9;
+      sample.bands[k] = level[k];
+    }
   }
+  history.push(sample);
+
+  const context = analyser?.context as AudioContext | undefined;
+  const latency =
+    1000 * ((context?.outputLatency || 0) + (context?.baseLatency || 0));
+  // Hand back the newest sample at least `latency` old. Older ones are dropped, keeping any
+  // kick they carried, so no kick is lost when several samples come due in one frame.
+  let beat = 0;
+  while (history.length > 1 && history[1].t <= now - latency) {
+    beat = Math.max(beat, history.shift()!.beat);
+  }
+  const current = history[0];
+  if (current.t <= now - latency) {
+    beat = Math.max(beat, current.beat);
+    current.beat = 0;
+  }
+  return { bands: current.bands, beat };
 }
