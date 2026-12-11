@@ -4,7 +4,8 @@ import { useState } from "react";
 
 const SITE_URL = "https://soundverse-one.vercel.app";
 // Walkthrough video (Google Drive). Leave empty to hide the button.
-const WALKTHROUGH_URL = "";
+const WALKTHROUGH_URL =
+  "https://drive.google.com/file/d/1IkFjpDFpj_2gL8lDJVXAppCdHl7yVaY0/view?usp=sharing";
 
 /**
  * Shown instead of the site on phones. The concept is a desktop demo: its shaders and audio are
