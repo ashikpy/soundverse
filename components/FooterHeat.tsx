@@ -8,7 +8,11 @@
  * at any size, unlike Paper's own Heatmap, which rasterises the image to 1000px first.
  */
 
-import { isRecordPlaying, readRecordLevel } from "@/lib/recordSignal";
+import {
+  isRecordPlaying,
+  readRecordBands,
+  readRecordLevel,
+} from "@/lib/recordSignal";
 import { useEffect, useRef, type CSSProperties } from "react";
 
 // The hero shader's amber ramp (HeroWaves), stopping at the accent: the lighter cream steps
@@ -57,6 +61,23 @@ uniform float uIntro;
 uniform float uSeed;
 // The footer record: x is how far playback has faded in (0 to 1), y the song's loudness (0 to 1).
 uniform vec2 uAudio;
+// Visualiser: each logo dot's centre in field units (xy) and how hard its frequency band is
+// hitting (z, 0 to 1). The centre dots carry the bass, the outer ring the highs.
+uniform vec3 uDots[46];
+
+// The band level at a point: the dots' levels, weighted towards the nearest dot, so each dot
+// lights on its own and the glow between two dots blends their levels.
+float dotEnergy(vec2 q) {
+  float sum = 0.0;
+  float total = 0.0;
+  for (int i = 0; i < 46; i++) {
+    vec2 v = q - uDots[i].xy;
+    float w = exp(-dot(v, v) / 0.0016);
+    sum += uDots[i].z * w;
+    total += w;
+  }
+  return total > 1e-6 ? sum / total : 0.0;
+}
 uniform vec2 uFieldScale;
 uniform vec2 uResolution;
 uniform float uTime;
@@ -308,7 +329,10 @@ void main() {
   float speck = (g_speckle(gl_FragCoord.xy, uSeed) - 0.5) * GRAIN;
   // While the record plays, the dots' opacity follows the beat: nearly gone between hits, full
   // on a strong one. Paused, they stay as they were.
-  a *= mix(1.0, 0.08 + 0.92 * uAudio.y, uAudio.x);
+  // Each dot follows its own frequency band, so different dots light for the kick, the vocal
+  // and the hi-hats.
+  float energy = dotEnergy(p);
+  a *= mix(1.0, 0.06 + 0.94 * energy, uAudio.x);
   // While playing, each dot takes its colour from the original logo, keeping the material's
   // shading: the heat colour's brightness scales the brand colour.
   vec3 heat = clamp(m.rgb, 0.0, 1.0);
@@ -445,6 +469,20 @@ const BRAND_DOTS: [number, number, string][] = [
   [432.4, 449.7, "#4e72fe"],
 ];
 const BRAND_VIEW = { w: 538, h: 553 };
+
+// Each dot's frequency band: ranked by distance from the mark's centre, so the middle dots
+// take the bass and the outer ring the highs.
+const DOT_BANDS = (() => {
+  const cx = BRAND_VIEW.w / 2;
+  const cy = BRAND_VIEW.h / 2;
+  const order = BRAND_DOTS.map(([x, y], index) => ({
+    index,
+    r: Math.hypot(x - cx, y - cy),
+  })).sort((a, b) => a.r - b.r);
+  const bands = new Array<number>(BRAND_DOTS.length);
+  order.forEach(({ index }, rank) => (bands[index] = rank));
+  return bands;
+})();
 
 // A small RGBA texture over the same area as the field, each texel blending the nearest logo
 // dots' colours, so a dot shows its own colour and the glow between dots shades smoothly.
@@ -625,6 +663,8 @@ export default function FooterHeat({
     let introStart: number | null = null;
     let grainFrame = 0;
     let playMix = 0;
+    const bandLevels = new Float32Array(BRAND_DOTS.length);
+    const dotUniform = new Float32Array(BRAND_DOTS.length * 3);
     let party = 0;
     let partyTarget = 0;
     let onBeat = false;
@@ -705,6 +745,20 @@ export default function FooterHeat({
       // Fade the song reaction in and out over about half a second, so play and pause do not snap.
       playMix += ((isRecordPlaying() ? 1 : 0) - playMix) * 0.06;
       const level = readRecordLevel();
+      readRecordBands(bandLevels);
+      {
+        const pad = Math.round(1000 * PAD);
+        const markW = field.width - pad * 2;
+        const markH = field.height - pad * 2;
+        BRAND_DOTS.forEach(([x, y], i) => {
+          dotUniform[i * 3] =
+            (pad + (x / BRAND_VIEW.w) * markW - field!.width / 2) / fieldUnit;
+          dotUniform[i * 3 + 1] =
+            (pad + (y / BRAND_VIEW.h) * markH - field!.height / 2) / fieldUnit;
+          dotUniform[i * 3 + 2] = bandLevels[DOT_BANDS[i]];
+        });
+      }
+      gl.uniform3fv(uniform("uDots"), dotUniform);
       // On each beat (the level rising past 0.6) the colours step one place along the palette,
       // eased over a few frames; between beats they drift slowly.
       if (isRecordPlaying()) {
