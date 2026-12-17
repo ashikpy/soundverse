@@ -120,7 +120,16 @@ export default function Footer() {
           {/* Bottom row, like the composer's action row: socials as its pill buttons. */}
           <div className="flex flex-col gap-3 border-t border-white/8 px-3 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-4">
             <p className="px-1 text-[12px] text-smoke">
-              Unofficial redesign concept. Not affiliated with Soundverse.
+              Designed and built by{" "}
+              <a
+                href="https://ashikpy.xyz"
+                target="_blank"
+                rel="noopener"
+                className="text-cream underline decoration-white/30 underline-offset-4 transition-colors hover:text-amber"
+              >
+                Ash
+              </a>
+              . Unofficial redesign concept. Not affiliated with Soundverse.
             </p>
             <ul className="flex flex-wrap gap-2">
               {SOCIALS.map((s) => (

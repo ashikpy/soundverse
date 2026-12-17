@@ -76,7 +76,16 @@ export default function MobileGate() {
       </div>
 
       <p className="text-[12px] text-smoke">
-        Unofficial redesign concept. Not affiliated with Soundverse.
+        Designed and built by{" "}
+        <a
+          href="https://ashikpy.xyz"
+          target="_blank"
+          rel="noopener"
+          className="text-cream underline decoration-white/30 underline-offset-4 transition-colors hover:text-amber"
+        >
+          Ash
+        </a>
+        . Unofficial redesign concept. Not affiliated with Soundverse.
       </p>
     </div>
   );
