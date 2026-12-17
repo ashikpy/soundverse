@@ -8,9 +8,22 @@ const manrope = Manrope({
 });
 
 export const metadata: Metadata = {
+  metadataBase: new URL("https://soundverse-one.vercel.app"),
   title: "Soundverse — From musical idea to audience",
   description:
     "Soundverse is the AI studio where music, video, lyrics and voice are generated from a prompt and directed by Agent One.",
+  // Link previews say it is a concept, so a shared link never passes for the real site. The image is
+  // app/opengraph-image.jpg, which X also falls back to.
+  openGraph: {
+    type: "website",
+    url: "/",
+    title: "Soundverse, redesigned",
+    description:
+      "An unofficial landing page concept, designed and built by Ash. Not affiliated with Soundverse.",
+  },
+  twitter: {
+    card: "summary_large_image",
+  },
   // An unofficial redesign concept: keep it out of search results so it never competes with the
   // real soundverse.ai.
   robots: { index: false, follow: false },
